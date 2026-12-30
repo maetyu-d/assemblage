@@ -1,0 +1,130 @@
+{
+    "bpm": 118,
+    "schema": 4,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "3000300030003000",
+                    "pitch": 0,
+                    "ring": 0.35,
+                    "sound": "kick"
+                },
+                {
+                    "kind": "yoke",
+                    "left": [
+                        {
+                            "a": 1,
+                            "b": 1,
+                            "kind": "cam",
+                            "seed": 1,
+                            "shapes": "chance",
+                            "steps": [
+                                8,
+                                5,
+                                6,
+                                3
+                            ]
+                        },
+                        {
+                            "a": 58,
+                            "b": 8,
+                            "c": 1,
+                            "does": "swing",
+                            "kind": "gear"
+                        },
+                        {
+                            "kind": "drum",
+                            "pegs": "2131213121312131",
+                            "pitch": 0,
+                            "ring": 0.05,
+                            "sound": "hat"
+                        }
+                    ],
+                    "right": [
+                        {
+                            "a": 8,
+                            "b": 6,
+                            "c": 1,
+                            "does": "dice",
+                            "kind": "gear",
+                            "seed": 3
+                        },
+                        {
+                            "a": 1,
+                            "b": 1,
+                            "kind": "cam",
+                            "shapes": "lift",
+                            "steps": [
+                                0,
+                                3,
+                                7,
+                                10,
+                                12,
+                                15,
+                                19,
+                                22
+                            ]
+                        },
+                        {
+                            "kind": "drum",
+                            "pegs": "20202002",
+                            "pitch": 12,
+                            "ring": 0.6,
+                            "sound": "sine",
+                            "tone": {
+                                "level": 0.8
+                            }
+                        }
+                    ]
+                },
+                {
+                    "a": 1,
+                    "again": 4,
+                    "b": 1,
+                    "kind": "cam",
+                    "seed": 5,
+                    "shapes": "reach",
+                    "steps": [
+                        4,
+                        3,
+                        2,
+                        4
+                    ],
+                    "way": "random"
+                },
+                {
+                    "a": 1,
+                    "again": 4,
+                    "b": 1,
+                    "kind": "cam",
+                    "seed": 4,
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        0,
+                        3,
+                        5,
+                        7,
+                        10,
+                        12,
+                        -2
+                    ],
+                    "way": "random"
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "2022202220222022",
+                    "pitch": 0,
+                    "ring": 0.18,
+                    "sound": "acid"
+                }
+            ],
+            "x": 0,
+            "y": 0
+        }
+    ]
+}

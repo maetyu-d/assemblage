@@ -1,0 +1,107 @@
+{
+    "bpm": 108,
+    "schema": 3,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "3000200030002000",
+                    "pitch": 0,
+                    "pulley": 1,
+                    "ring": 0.35,
+                    "sound": "kick"
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "2010010200100100",
+                    "pitch": 0,
+                    "ring": 0.05,
+                    "sound": "hat"
+                },
+                {
+                    "a": 7,
+                    "b": 1,
+                    "c": 1,
+                    "does": "striker",
+                    "kind": "gear"
+                },
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        3,
+                        7,
+                        5,
+                        10,
+                        12,
+                        7
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "3122122",
+                    "pitch": 0,
+                    "ring": 0.25,
+                    "sound": "pulse"
+                },
+                {
+                    "a": 3,
+                    "b": 1,
+                    "c": 1,
+                    "does": "striker",
+                    "kind": "gear"
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "200",
+                    "pitch": 12,
+                    "ring": 0.8,
+                    "sound": "sine"
+                }
+            ],
+            "x": 0,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "a": 16,
+                    "b": 1,
+                    "c": 1,
+                    "does": "striker",
+                    "kind": "gear"
+                },
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        -4,
+                        3,
+                        -2
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "2000200020002000",
+                    "pitch": 0,
+                    "ring": 2.4,
+                    "sound": "pad"
+                }
+            ],
+            "x": 260,
+            "y": 0
+        }
+    ]
+}

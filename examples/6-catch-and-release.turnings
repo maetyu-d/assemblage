@@ -1,0 +1,89 @@
+{
+    "bpm": 118,
+    "schema": 1,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "3000200030002000",
+                    "pitch": 0,
+                    "ring": 0.35,
+                    "sound": "kick"
+                },
+                {
+                    "a": 1,
+                    "b": 4,
+                    "c": 1,
+                    "does": "clutch",
+                    "kind": "gear",
+                    "steps": [
+                        1,
+                        1,
+                        1,
+                        0
+                    ]
+                },
+                {
+                    "kind": "yoke",
+                    "left": [
+                        {
+                            "kind": "drum",
+                            "pegs": "0000200000002000",
+                            "pitch": 0,
+                            "ring": 0.25,
+                            "sound": "clap"
+                        }
+                    ],
+                    "right": [
+                        {
+                            "a": 1,
+                            "b": 1,
+                            "c": 1,
+                            "does": "clutch",
+                            "kind": "gear",
+                            "steps": [
+                                1,
+                                0
+                            ]
+                        },
+                        {
+                            "kind": "drum",
+                            "pegs": "2121212121212121",
+                            "pitch": 0,
+                            "ring": 0.05,
+                            "sound": "hat"
+                        }
+                    ]
+                },
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        0,
+                        3,
+                        5,
+                        0,
+                        7,
+                        5,
+                        3
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "3020102030201020",
+                    "pitch": -12,
+                    "ring": 0.18,
+                    "sound": "acid"
+                }
+            ],
+            "x": 0,
+            "y": 0
+        }
+    ]
+}

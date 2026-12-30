@@ -1,0 +1,71 @@
+{
+    "bpm": 110,
+    "schema": 1,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "2000200020002000",
+                    "pitch": 0,
+                    "ring": 0.14,
+                    "sound": "pulse"
+                }
+            ],
+            "x": -150,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": false,
+            "stack": [
+                {
+                    "a": 3,
+                    "b": 2,
+                    "c": 1,
+                    "does": "ratio",
+                    "kind": "gear"
+                }
+            ],
+            "x": 20,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": false,
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        3,
+                        7,
+                        12
+                    ]
+                }
+            ],
+            "x": 110,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": false,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "0020002000200020",
+                    "pitch": 0,
+                    "ring": 0.05,
+                    "sound": "hat"
+                }
+            ],
+            "x": 215,
+            "y": 0
+        }
+    ]
+}

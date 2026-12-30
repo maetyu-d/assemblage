@@ -1,0 +1,125 @@
+{
+    "bpm": 92,
+    "schema": 4,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 8,
+                    "kind": "cam",
+                    "octave": 19,
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        5,
+                        -3,
+                        2
+                    ]
+                },
+                {
+                    "kind": "yoke",
+                    "left": [
+                        {
+                            "kind": "drum",
+                            "pegs": "20000000",
+                            "pitch": -12,
+                            "ring": 2.6,
+                            "sound": "pad",
+                            "tone": {
+                                "level": 1.5
+                            }
+                        }
+                    ],
+                    "right": [
+                        {
+                            "a": 1,
+                            "b": 1,
+                            "kind": "cam",
+                            "octave": 19,
+                            "shapes": "lift",
+                            "steps": [
+                                6
+                            ]
+                        },
+                        {
+                            "kind": "drum",
+                            "pegs": "20000000",
+                            "pitch": -12,
+                            "ring": 2.6,
+                            "sound": "pad",
+                            "tone": {
+                                "level": 1.5,
+                                "tune": 14
+                            }
+                        }
+                    ]
+                },
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "octave": 19,
+                    "shapes": "lift",
+                    "steps": [
+                        11
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "00002000",
+                    "pitch": 0,
+                    "ring": 1.8,
+                    "sound": "pad",
+                    "tone": {
+                        "level": 1.2
+                    }
+                },
+                {
+                    "a": 8,
+                    "b": 7,
+                    "kind": "cam",
+                    "octave": 19,
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        6,
+                        11,
+                        16,
+                        19,
+                        16,
+                        13
+                    ]
+                },
+                {
+                    "a": 8,
+                    "b": 5,
+                    "control": "dur",
+                    "kind": "cam",
+                    "shapes": "tone",
+                    "steps": [
+                        -3,
+                        2,
+                        -4,
+                        3,
+                        0
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "30ei0cfj",
+                    "pitch": 0,
+                    "ring": 0.3,
+                    "sound": "sine",
+                    "tone": {
+                        "level": 1.5
+                    }
+                }
+            ],
+            "x": 0,
+            "y": 0
+        }
+    ]
+}

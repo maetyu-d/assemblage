@@ -1,0 +1,180 @@
+{
+    "bpm": 100,
+    "schema": 1,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "a": -1,
+                    "b": 1,
+                    "c": 1,
+                    "does": "turn",
+                    "kind": "gear"
+                },
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        -12
+                    ]
+                },
+                {
+                    "kind": "cast",
+                    "mould": 1,
+                    "parts": [
+                        {
+                            "a": 1,
+                            "b": 4,
+                            "kind": "cam",
+                            "shapes": "lift",
+                            "steps": [
+                                0,
+                                3,
+                                5,
+                                7,
+                                7,
+                                5,
+                                3,
+                                5,
+                                10,
+                                7,
+                                5,
+                                3,
+                                0,
+                                -2,
+                                0,
+                                0
+                            ]
+                        },
+                        {
+                            "kind": "drum",
+                            "pegs": "3000100020001020",
+                            "pitch": 0,
+                            "ring": 0.3,
+                            "sound": "pulse"
+                        }
+                    ]
+                }
+            ],
+            "x": -260,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "2000000020000000",
+                    "pitch": 0,
+                    "ring": 0.35,
+                    "sound": "kick"
+                },
+                {
+                    "kind": "cast",
+                    "mould": 1,
+                    "parts": [
+                        {
+                            "a": 1,
+                            "b": 4,
+                            "kind": "cam",
+                            "shapes": "lift",
+                            "steps": [
+                                0,
+                                3,
+                                5,
+                                7,
+                                7,
+                                5,
+                                3,
+                                5,
+                                10,
+                                7,
+                                5,
+                                3,
+                                0,
+                                -2,
+                                0,
+                                0
+                            ]
+                        },
+                        {
+                            "kind": "drum",
+                            "pegs": "3000100020001020",
+                            "pitch": 0,
+                            "ring": 0.3,
+                            "sound": "pulse"
+                        }
+                    ]
+                }
+            ],
+            "x": 0,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "a": -2,
+                    "b": 1,
+                    "c": 1,
+                    "does": "turn",
+                    "kind": "gear"
+                },
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        12
+                    ]
+                },
+                {
+                    "kind": "cast",
+                    "mould": 1,
+                    "parts": [
+                        {
+                            "a": 1,
+                            "b": 4,
+                            "kind": "cam",
+                            "shapes": "lift",
+                            "steps": [
+                                0,
+                                3,
+                                5,
+                                7,
+                                7,
+                                5,
+                                3,
+                                5,
+                                10,
+                                7,
+                                5,
+                                3,
+                                0,
+                                -2,
+                                0,
+                                0
+                            ]
+                        },
+                        {
+                            "kind": "drum",
+                            "pegs": "3000100020001020",
+                            "pitch": 0,
+                            "ring": 0.3,
+                            "sound": "pulse"
+                        }
+                    ]
+                }
+            ],
+            "x": 260,
+            "y": 0
+        }
+    ]
+}

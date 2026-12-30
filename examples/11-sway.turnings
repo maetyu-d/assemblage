@@ -1,0 +1,86 @@
+{
+    "bpm": 112,
+    "schema": 3,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "3000002030000200",
+                    "pitch": 0,
+                    "ring": 0.35,
+                    "sound": "kick"
+                },
+                {
+                    "a": 2,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -7,
+                        5,
+                        -3,
+                        7
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "0120012001200122",
+                    "pitch": 0,
+                    "ring": 0.05,
+                    "sound": "hat"
+                },
+                {
+                    "kind": "landing"
+                },
+                {
+                    "a": 1,
+                    "b": 8,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -8,
+                        -7,
+                        -4,
+                        0,
+                        4,
+                        7,
+                        8,
+                        7,
+                        4,
+                        0,
+                        -4,
+                        -7
+                    ]
+                },
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        3,
+                        7,
+                        10,
+                        12,
+                        10,
+                        7,
+                        3
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "21212121",
+                    "pitch": 0,
+                    "ring": 0.3,
+                    "sound": "pulse"
+                }
+            ],
+            "x": 0,
+            "y": 0
+        }
+    ]
+}

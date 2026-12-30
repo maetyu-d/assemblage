@@ -1,0 +1,99 @@
+{
+    "bpm": 124,
+    "schema": 3,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "3000200030002000",
+                    "pitch": 0,
+                    "ring": 0.35,
+                    "sound": "kick"
+                },
+                {
+                    "kind": "yoke",
+                    "left": [
+                        {
+                            "kind": "drum",
+                            "pegs": "0000200000002000",
+                            "pitch": 0,
+                            "ring": 0.25,
+                            "sound": "clap"
+                        }
+                    ],
+                    "right": [
+                        {
+                            "a": 56,
+                            "b": 8,
+                            "c": 1,
+                            "does": "swing",
+                            "kind": "gear"
+                        },
+                        {
+                            "kind": "drum",
+                            "pegs": "0020102000201021",
+                            "pitch": 0,
+                            "ring": 0.05,
+                            "sound": "hat"
+                        }
+                    ]
+                },
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        0,
+                        12,
+                        0,
+                        3,
+                        0,
+                        0,
+                        10,
+                        0,
+                        0,
+                        7,
+                        0,
+                        5,
+                        3,
+                        0,
+                        12
+                    ]
+                },
+                {
+                    "a": 3,
+                    "b": 2,
+                    "kind": "cam",
+                    "shapes": "glide",
+                    "steps": [
+                        0,
+                        0,
+                        12,
+                        0,
+                        0,
+                        -5,
+                        0,
+                        0
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "3022201230222013",
+                    "pitch": 0,
+                    "ring": 0.22,
+                    "sound": "acid",
+                    "tone": {
+                        "res": 0.85
+                    }
+                }
+            ],
+            "x": 0,
+            "y": 0
+        }
+    ]
+}

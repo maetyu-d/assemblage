@@ -1,0 +1,75 @@
+# Building Turnings
+
+Status on 2026-12-30: a first playable build. See [DESIGN.md](DESIGN.md) for what is and is not built.
+
+## What you need
+
+| | Used here | Needed for |
+|---|---|---|
+| CMake 3.25+, Ninja, C++20 compiler | Apple clang 21 | everything |
+| Qt 6.5+ | 6.8.3 | everything |
+| SuperCollider | 3.14.1 | sound, the sound tests, rebuilding SynthDefs |
+
+The compiled SynthDefs are included, so building does not need sclang.
+
+## Build and run
+
+`build.sh` looks for Qt in `~/Qt` and for ctest beside cmake, then builds and runs the fast tests:
+
+~~~sh
+./build.sh dev
+~~~
+
+~~~sh
+open build/dev/Turnings.app
+~~~
+
+The sound tests boot a real scsynth. `TURNINGS_TEST_DEVICE` names the output they use, for example `"BlackHole 2ch"`, which keeps them silent. Unset, they play quietly through the default output.
+
+~~~sh
+TURNINGS_TEST_DEVICE="BlackHole 2ch" ctest --preset dev -L integration
+~~~
+
+On this Mac ctest is not on the PATH. It is in `~/.local/opt/cmake/CMake.app/Contents/bin`.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `src/core` | Parts and sculptures as data, the mechanism, shape read as sound, the pieces |
+| `src/run` | The player: turns the floor and sends each pluck ahead of time |
+| `src/sc` | OSC, the scsynth connection and child process, the instrument registry. Taken from Totems |
+| `src/ui` | Drawing, the floor, the bench, the window |
+| `synthdefs` | Source, manifests and compiled instruments. Taken from Totems |
+| `examples` | The seventeen pieces as files, written by `make_examples` |
+| `tests` | Mechanism, window and sound tests, and four tools |
+
+## Tools
+
+~~~sh
+build/dev/tests/render clockwork 8 out.wav
+~~~
+
+plays a piece offline through scsynth for that many turns and prints its levels.
+
+~~~sh
+QT_QPA_PLATFORM=offscreen build/dev/tests/shot out.png clockwork 2.66 select 12
+~~~
+
+draws the window to a picture with the floor turned that far.
+
+~~~sh
+build/dev/tests/make_examples examples
+~~~
+
+writes the pieces again after a change to `src/core/examples.cpp`.
+
+~~~sh
+build/dev/tests/frames clockwork 5
+~~~
+
+opens the window for five seconds, runs the piece silently and prints how often it was drawn, how even the gaps were and what each drawing cost.
+
+## How it runs
+
+The window keeps the document and its history. Every edit publishes a whole new copy to the player thread, which is the only thing that talks to scsynth. A part's position is a plain function of how far the floor has turned, so a new copy takes over mid-turn without anything starting again. The player looks 80 ms ahead, a millisecond at a time, finds every peg that passes the front in that millisecond, and sends each as its own timed bundle. The drawing asks the same clock where the floor is now. While anything moves, each refresh of the display asks for the next, so it draws at whatever rate the display runs, 60 or 120 times a second, and the moments it draws are spaced as evenly as the refreshes.

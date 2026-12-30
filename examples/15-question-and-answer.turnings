@@ -1,0 +1,123 @@
+{
+    "bpm": 104,
+    "schema": 4,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 2,
+                    "hears": [
+                        1
+                    ],
+                    "kind": "gate",
+                    "opens": "unless"
+                },
+                {
+                    "a": 1,
+                    "b": 3,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        3,
+                        5,
+                        7,
+                        10
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "2200220022002200",
+                    "pitch": 0,
+                    "pulley": 3,
+                    "ring": 0.22,
+                    "sound": "pulse"
+                }
+            ],
+            "x": -260,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "3000002030000000",
+                    "pitch": 0,
+                    "pulley": 2,
+                    "ring": 0.35,
+                    "sound": "kick"
+                },
+                {
+                    "a": 0,
+                    "b": 1,
+                    "hears": [
+                        2
+                    ],
+                    "kind": "gate",
+                    "opens": "unless"
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "1010101010101010",
+                    "pitch": 0,
+                    "ring": 0.05,
+                    "sound": "hat"
+                }
+            ],
+            "x": 0,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "a": 3,
+                    "b": 8,
+                    "hears": [
+                        3
+                    ],
+                    "kind": "gate",
+                    "opens": "when"
+                },
+                {
+                    "a": -1,
+                    "b": 8,
+                    "c": 1,
+                    "does": "turn",
+                    "kind": "gear"
+                },
+                {
+                    "a": 3,
+                    "b": 4,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        12,
+                        10,
+                        7,
+                        5,
+                        3,
+                        7,
+                        0
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "2020202020202020",
+                    "pitch": 0,
+                    "pulley": 1,
+                    "ring": 0.4,
+                    "sound": "sine"
+                }
+            ],
+            "x": 260,
+            "y": 0
+        }
+    ]
+}

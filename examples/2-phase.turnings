@@ -1,0 +1,82 @@
+{
+    "bpm": 96,
+    "schema": 1,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "yoke",
+                    "left": [
+                        {
+                            "a": 1,
+                            "b": 1,
+                            "kind": "cam",
+                            "shapes": "lift",
+                            "steps": [
+                                -5,
+                                -3,
+                                2,
+                                4,
+                                5,
+                                -3,
+                                -5,
+                                4,
+                                2,
+                                -3,
+                                5,
+                                4
+                            ]
+                        },
+                        {
+                            "kind": "drum",
+                            "pegs": "222222222222",
+                            "pitch": 0,
+                            "ring": 0.2,
+                            "sound": "sine"
+                        }
+                    ],
+                    "right": [
+                        {
+                            "a": 1,
+                            "b": 12,
+                            "c": 4,
+                            "does": "slip",
+                            "kind": "gear"
+                        },
+                        {
+                            "a": 1,
+                            "b": 1,
+                            "kind": "cam",
+                            "shapes": "lift",
+                            "steps": [
+                                -5,
+                                -3,
+                                2,
+                                4,
+                                5,
+                                -3,
+                                -5,
+                                4,
+                                2,
+                                -3,
+                                5,
+                                4
+                            ]
+                        },
+                        {
+                            "kind": "drum",
+                            "pegs": "222222222222",
+                            "pitch": 0,
+                            "ring": 0.2,
+                            "sound": "sine"
+                        }
+                    ]
+                }
+            ],
+            "x": 0,
+            "y": 0
+        }
+    ]
+}
