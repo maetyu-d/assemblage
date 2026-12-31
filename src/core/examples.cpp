@@ -1,7 +1,7 @@
 #include "core/examples.h"
 #include "core/ported.h"
 
-namespace turnings {
+namespace totems {
 
 Part drum(const QString &sound, const QString &pegs, int pitch, double ring) {
     Part p = makeDrum(sound, int(pegs.size()));

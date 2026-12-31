@@ -2,7 +2,7 @@
 #pragma once
 #include <QtGlobal>
 
-namespace turnings {
+namespace totems {
 
 // Injected so tests can run without waiting.
 struct TimeSource {

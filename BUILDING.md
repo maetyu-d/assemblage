@@ -1,6 +1,8 @@
 # Building Totems II
 
-The app was called Turnings until the end of 2026. Its files still end in `.turnings`, so that every piece saved before opens, and the code keeps the old name inside: the `turnings` namespace and libraries, the `TURNINGS_` settings and the recorder `turnings_record_v1`. The first time it opens, `carryOver` in `src/ui/window.cpp` moves the settings and unsaved pieces that were kept under the old name.
+The app was called Turnings until the end of 2026. Pieces saved then end in `.turnings`, and still open. The first time it opens, `carryOver` in `src/ui/window.cpp` moves the settings and unsaved pieces that were kept under the old name.
+
+Pieces end in `.totems`, as those of the first Totems do, but the two are not the same inside. `fromJson` refuses one without a list of sculptures, and Totems refuses one of these.
 
 Status on 2026-12-30: a first playable build. See [DESIGN.md](DESIGN.md) for what is and is not built.
 
@@ -26,10 +28,10 @@ The compiled SynthDefs are included, so building does not need sclang.
 open "build/dev/Totems II.app"
 ~~~
 
-The sound tests boot a real scsynth. `TURNINGS_TEST_DEVICE` names the output they use, for example `"BlackHole 2ch"`, which keeps them silent. Unset, they play quietly through the default output.
+The sound tests boot a real scsynth. `TOTEMS_TEST_DEVICE` names the output they use, for example `"BlackHole 2ch"`, which keeps them silent. Unset, they play quietly through the default output.
 
 ~~~sh
-TURNINGS_TEST_DEVICE="BlackHole 2ch" ctest --preset dev -L integration
+TOTEMS_TEST_DEVICE="BlackHole 2ch" ctest --preset dev -L integration
 ~~~
 
 On this Mac ctest is not on the PATH. It is in `~/.local/opt/cmake/CMake.app/Contents/bin`.

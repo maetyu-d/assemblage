@@ -4,7 +4,7 @@
 #include <QSet>
 #include <functional>
 
-namespace turnings {
+namespace totems {
 
 static constexpr double kEps = 1e-9;
 

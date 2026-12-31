@@ -8,7 +8,7 @@
 #include <QRegion>
 #include <vector>
 
-namespace turnings {
+namespace totems {
 
 struct Ground { double from = 0, to = 0, y = 0; bool under = false; };          // a flat stretch of land, on the floor. Under: something stands on it
 struct Base { double left = 0, right = 0, y = 0; };         // what stands on it

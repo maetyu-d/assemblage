@@ -8,7 +8,7 @@
 #include <atomic>
 #include <memory>
 
-namespace turnings {
+namespace totems {
 
 // A pluck on its way to being heard, for the drawing.
 struct Cue {

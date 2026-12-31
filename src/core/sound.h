@@ -3,7 +3,7 @@
 #include "core/mechanism.h"
 #include "sc/voice.h"
 
-namespace turnings {
+namespace totems {
 
 struct Material { const char *sound, *name; quint32 colour; double home; };   // home: the note of a drum of middling width, in Hz
 const Material &material(const QString &sound);

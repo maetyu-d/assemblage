@@ -8,7 +8,7 @@
 #include <memory>
 #include <optional>
 
-namespace turnings {
+namespace totems {
 
 struct ControlSpec {
     QString key;

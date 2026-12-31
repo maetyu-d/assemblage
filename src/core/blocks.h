@@ -3,7 +3,7 @@
 #pragma once
 #include "core/totem.h"
 
-namespace turnings::totem {
+namespace totems::totem {
 
 // A place in a carving: over a block, whose place it takes, or in among the things inside a form, before the one that is `index`th.
 struct Slot {

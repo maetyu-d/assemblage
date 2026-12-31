@@ -8,9 +8,9 @@
 #include <algorithm>
 #include <cmath>
 
-namespace turnings {
+namespace totems {
 using namespace totem;
-using PartKind = turnings::Kind;
+using PartKind = totems::Kind;
 
 static const Node &nodeOf(const CarvedPtr &c, int n) { return c->nodes[size_t(n)]; }
 static bool drawn(const Carved &c, int node) { return std::any_of(c.boxes.begin(), c.boxes.end(), [&](const Box &b) { return b.node == node; }); }

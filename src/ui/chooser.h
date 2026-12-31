@@ -7,7 +7,7 @@
 #include <functional>
 class QLineEdit;
 
-namespace turnings {
+namespace totems {
 
 class ChoiceRows;
 

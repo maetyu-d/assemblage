@@ -12,7 +12,7 @@
 #include <QScreen>
 #include <QtTest>
 #include <algorithm>
-using namespace turnings;
+using namespace totems;
 struct Watch : QObject {
     QElapsedTimer clock;
     QList<double> at;
@@ -27,8 +27,8 @@ int main(int argc, char **argv) {
     w.setSimulate(true);
     w.resize(1280, 800);
     if (qEnvironmentVariableIsSet("FULL")) w.showMaximized(); else w.show();
-    const QString piece = QString::fromLocal8Bit(argv[1]);                 // a .turnings file, or the key of a piece
-    if (!piece.endsWith(QStringLiteral(".turnings"))) w.openExample(piece);
+    const QString piece = QString::fromLocal8Bit(argv[1]);                 // a .totems file, or the key of a piece
+    if (!piece.contains(u'.')) w.openExample(piece);
     else if (!w.openFile(piece)) return 1;
     QTest::qWait(500);
     if (qEnvironmentVariableIsSet("FLIP")) w.canvas->faceSelected();             // everything front on, if any of it was not

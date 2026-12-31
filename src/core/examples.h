@@ -2,7 +2,7 @@
 #pragma once
 #include "core/model.h"
 
-namespace turnings {
+namespace totems {
 
 struct Example { const char *key, *title; Document (*make)(); };
 const QList<Example> &examples();

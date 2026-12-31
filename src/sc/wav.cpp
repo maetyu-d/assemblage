@@ -3,7 +3,7 @@
 #include <QtEndian>
 #include <algorithm>
 
-namespace turnings {
+namespace totems {
 
 static quint32 u32(const QByteArray &b, qsizetype at) { return qFromLittleEndian<quint32>(b.constData() + at); }
 static quint16 u16(const QByteArray &b, qsizetype at) { return qFromLittleEndian<quint16>(b.constData() + at); }

@@ -6,13 +6,13 @@
 // SIZE in the environment is the size of the window, as 1440x802.
 // FOLD in the environment folds the rack away.
 // GALLERY in the environment puts the white gallery behind.
-// PIECE is a .turnings file, or the key of one of the pieces that come with Totems II. turns is how far the floor has turned.
+// PIECE is a .totems file, or the key of one of the pieces that come with Totems II. turns is how far the floor has turned.
 #include "ui/window.h"
 #include <QApplication>
 #include <QMenu>
 #include <QPainter>
 #include <QtTest>
-using namespace turnings;
+using namespace totems;
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     if (argc < 3) return 2;
@@ -26,7 +26,7 @@ int main(int argc, char **argv) {
     w.resize(size[0].toInt(), size.value(1).toInt());
     w.show();
     const QString piece = QString::fromLocal8Bit(argv[2]);
-    if (piece.endsWith(QStringLiteral(".turnings"))) { if (!w.openFile(piece)) return 1; }
+    if (piece.contains(u'.')) { if (!w.openFile(piece)) return 1; }
     else w.openExample(piece);
     w.canvas->holdAt(argc > 3 ? atof(argv[3]) : 0.0);
     if (qEnvironmentVariableIsSet("HOUR")) w.canvas->scene().setHour(qEnvironmentVariable("HOUR").toDouble());

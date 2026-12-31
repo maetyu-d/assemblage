@@ -10,7 +10,7 @@
 #include <ctime>
 #include <pthread.h>
 #include <pthread/qos.h>
-using namespace turnings;
+using namespace totems;
 static double spent() { return double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6; }        // of this thread alone, so that it does not hang on what else the computer is doing
 int main(int argc, char **argv) {
     QApplication app(argc, argv);

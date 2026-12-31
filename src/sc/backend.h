@@ -12,7 +12,7 @@
 
 class QTcpSocket;
 
-namespace turnings {
+namespace totems {
 
 enum class ServerState { Offline, Starting, Connecting, Loading, Ready, Fault };
 QString serverStateName(ServerState);
@@ -30,7 +30,7 @@ struct ServerInfo {
 
 // How a recording goes on. Cut: the server ended before it could close the file.
 struct Taped { enum What { Rolling, Done, Cut, Failed } what = Failed; QString path, why; };
-inline constexpr const char *kTapeDef = "turnings_record_v1";
+inline constexpr const char *kTapeDef = "totems_record_v1";
 
 // Encodes one note. Exposed so tests and the offline renderer use exactly the live encoding.
 QByteArray encodeVoice(const PlayEvent &, qint32 node);

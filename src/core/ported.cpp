@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace turnings {
+namespace totems {
 using namespace Qt::StringLiterals;
 
 static Part made(const char *code, int ticks, bool asleep = false) {

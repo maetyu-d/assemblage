@@ -5,7 +5,7 @@
 #include <QStyleOptionSpinBox>
 #include <cmath>
 
-namespace turnings {
+namespace totems {
 
 Tempo::Tempo(QWidget *parent) : QSpinBox(parent) {
     setStyleSheet(QStringLiteral(

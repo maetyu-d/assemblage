@@ -7,7 +7,7 @@
 #include <optional>
 #include <vector>
 
-namespace turnings {
+namespace totems {
 
 using PartId = quint32;
 

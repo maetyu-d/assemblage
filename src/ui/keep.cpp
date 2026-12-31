@@ -6,12 +6,12 @@
 #include <QUuid>
 #include <algorithm>
 
-namespace turnings {
+namespace totems {
 
 static constexpr int kCopies = 3, kClosed = 10;         // of each piece, and how many pieces that were closed without saving
-static const QString kAbout = QStringLiteral("about.json"), kLock = QStringLiteral("lock"), kDone = QStringLiteral("closed"), kNext = QStringLiteral("next.turnings");
+static const QString kAbout = QStringLiteral("about.json"), kLock = QStringLiteral("lock"), kDone = QStringLiteral("closed"), kNext = QStringLiteral("next.totems");
 
-static QString copy(const QString &folder, int i) { return QStringLiteral("%1/%2.turnings").arg(folder).arg(i); }
+static QString copy(const QString &folder, int i) { return QStringLiteral("%1/%2.totems").arg(folder).arg(i); }
 
 // Only what is written here, and then the folder if that has emptied it.
 static void clearOut(const QString &folder) {

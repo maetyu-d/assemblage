@@ -4,7 +4,7 @@
 #include <QWidget>
 class QToolButton;
 
-namespace turnings {
+namespace totems {
 class Canvas;
 
 class Overview final : public QWidget {

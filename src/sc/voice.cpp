@@ -2,7 +2,7 @@
 #include <cmath>
 #include <limits>
 
-namespace turnings {
+namespace totems {
 
 double PlayEvent::control(const QString &key) const {
     const int i = instrument ? instrument->controlIndex(key) : -1;

@@ -4,7 +4,7 @@
 #include <chrono>
 #include <thread>
 
-namespace turnings {
+namespace totems {
 
 static constexpr qint64 kMs = 1000000;
 

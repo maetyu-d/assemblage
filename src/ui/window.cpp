@@ -6,6 +6,7 @@
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDirIterator>
 #include <QFileDialog>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -21,7 +22,7 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 
-namespace turnings {
+namespace totems {
 
 // Today by the time, and before that by the day as well.
 static QString whenOf(const QDateTime &t) {
@@ -30,7 +31,7 @@ static QString whenOf(const QDateTime &t) {
                                             : QStringLiteral("on %1 at %2").arg(l.toString(t.date(), QStringLiteral("d MMMM")), l.toString(t.time(), QLocale::ShortFormat));
 }
 
-static QSettings settings(const Paths &p) { return QSettings(p.data + QStringLiteral("/turnings.ini"), QSettings::IniFormat); }
+static QSettings settings(const Paths &p) { return QSettings(p.data + QStringLiteral("/totems.ini"), QSettings::IniFormat); }
 
 Paths standardPaths() {
     const QDir app(QCoreApplication::applicationDirPath());
@@ -42,11 +43,24 @@ Paths standardPaths() {
 #endif
 }
 
+// Pieces were .turnings files before. They open as they did, and are saved again under the name they have, but a new name ends in .totems.
+static QString underNewName(QString path) {
+    if (path.endsWith(QStringLiteral(".turnings"), Qt::CaseInsensitive)) path = path.chopped(9) + QStringLiteral(".totems");
+    return path;
+}
+
 void carryOver(const QString &data) {
     const QString before = QDir::cleanPath(data + QStringLiteral("/../../Turnings/Turnings"));
-    if (QFileInfo::exists(data) || !QFileInfo::exists(before)) return;
-    QDir().mkpath(QFileInfo(data).path());
-    if (QDir().rename(before, data)) QDir().rmdir(QFileInfo(before).path());       // goes only if that has emptied it
+    if (!QFileInfo::exists(data) && QFileInfo::exists(before)) {
+        QDir().mkpath(QFileInfo(data).path());
+        if (QDir().rename(before, data)) QDir().rmdir(QFileInfo(before).path());   // goes only if that has emptied it
+    }
+    // The files in it ended in the old name too. None is written over.
+    QFile::rename(data + QStringLiteral("/turnings.ini"), data + QStringLiteral("/totems.ini"));
+    QDirIterator kept(data + QStringLiteral("/unsaved"), {QStringLiteral("*.turnings")}, QDir::Files, QDirIterator::Subdirectories);
+    QStringList old;
+    while (kept.hasNext()) old << kept.next();
+    for (const QString &f : old) QFile::rename(f, underNewName(f));
 }
 
 Window::Window(const Paths &paths, QWidget *parent) : QMainWindow(parent), paths_(paths), keeper_(paths.data.isEmpty() ? QString() : paths.data + QStringLiteral("/unsaved")) {
@@ -253,7 +267,7 @@ void Window::buildMenus() {
     });
     file->addAction(QStringLiteral("&Open…"), QKeySequence::Open, this, [this] {
         if (!mayDiscard()) return;
-        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Open"), QFileInfo(suggested(false)).absolutePath(), QStringLiteral("Totems II (*.turnings)"));
+        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Open"), QFileInfo(suggested(false)).absolutePath(), QStringLiteral("Totems II (*.totems *.turnings)"));
         if (!f.isEmpty()) openFile(f);
     });
     QMenu *ex = file->addMenu(QStringLiteral("Open &Example"));
@@ -577,12 +591,12 @@ bool Window::saveTo(const QString &path) {
 // Beside where the piece came from, or in the folder that was last saved in, or in Documents.
 QString Window::suggested(bool as) const {
     if (!path_.isEmpty() && !as) return path_;
-    if (const QString from = path_.isEmpty() ? near_ : path_; !from.isEmpty() && QFileInfo(from).dir().exists()) return from;
+    if (const QString from = path_.isEmpty() ? near_ : path_; !from.isEmpty() && QFileInfo(from).dir().exists()) return underNewName(from);
     QString folder = keeper_.on() ? settings(paths_).value(QStringLiteral("folder")).toString() : QString();
     if (folder.isEmpty() || !QDir(folder).exists()) folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     QString name = title_;
     name.replace(u'/', u'-').replace(u':', u'-');
-    return QDir(folder).filePath(name + QStringLiteral(".turnings"));
+    return QDir(folder).filePath(name + QStringLiteral(".totems"));
 }
 
 // ---- Copies of what is not saved
@@ -658,9 +672,9 @@ void Window::begin(const QString &file) {
 bool Window::save(bool as) {
     QString path = path_;
     if (as || path.isEmpty()) {
-        QFileDialog ask(this, QStringLiteral("Save"), QFileInfo(suggested(as)).absolutePath(), QStringLiteral("Totems II (*.turnings)"));
+        QFileDialog ask(this, QStringLiteral("Save"), QFileInfo(suggested(as)).absolutePath(), QStringLiteral("Totems II (*.totems)"));
         ask.setAcceptMode(QFileDialog::AcceptSave);
-        ask.setDefaultSuffix(QStringLiteral("turnings"));       // put on before it looks whether there is such a file already
+        ask.setDefaultSuffix(QStringLiteral("totems"));       // put on before it looks whether there is such a file already
         ask.selectFile(QFileInfo(suggested(as)).fileName());
         if (!ask.exec() || ask.selectedFiles().isEmpty()) return false;
         path = ask.selectedFiles().constFirst();

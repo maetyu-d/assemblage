@@ -1,7 +1,7 @@
 #include "sc/clock.h"
 #include <chrono>
 
-namespace turnings {
+namespace totems {
 
 static TimeSource *stand_in = nullptr;
 void replaceRealTime(TimeSource *t) { stand_in = t; }

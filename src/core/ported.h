@@ -2,6 +2,6 @@
 #pragma once
 #include "core/examples.h"
 
-namespace turnings {
+namespace totems {
 const QList<Example> &portedPieces();
 }

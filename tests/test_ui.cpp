@@ -22,7 +22,7 @@
 #include <QPlainTextEdit>
 #include <QSpinBox>
 #include <QtTest>
-using namespace turnings;
+using namespace totems;
 
 class TestUi : public QObject {
     Q_OBJECT
@@ -2005,6 +2005,9 @@ private Q_SLOTS:
         v.reset();
         const auto were = Keeper(before + QStringLiteral("/unsaved")).others();
         QCOMPARE(were.size(), 1);
+        // As the app of that name left it.
+        QVERIFY(QFile::rename(before + QStringLiteral("/totems.ini"), before + QStringLiteral("/turnings.ini")));
+        QVERIFY(QFile::rename(were[0].folder + QStringLiteral("/1.totems"), were[0].folder + QStringLiteral("/1.turnings")));
         carryOver(now);
         QVERIFY(!QFileInfo::exists(dir.path() + QStringLiteral("/Turnings")));
         const auto are = Keeper(now + QStringLiteral("/unsaved")).others();
@@ -2018,6 +2021,35 @@ private Q_SLOTS:
         QVERIFY(QFileInfo::exists(before + QStringLiteral("/unsaved")));
         QVERIFY(windowIn(now)->canvas->folded());
     }
+    // Both kinds of file end in .totems, and one opened as an empty floor would be written over at the next Save.
+    void refusesAPieceForTheFirstTotems() {
+        QTemporaryDir dir;
+        const QString theirs = dir.filePath(QStringLiteral("theirs.totems"));
+        QFile f(theirs);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{\"schema\": 1, \"bpm\": 120, \"tpb\": 4, \"roots\": [], \"nodes\": {}}");
+        f.close();
+        auto v = windowIn(dir.path());
+        const int had = v->canvas->document().count();
+        QString asked;
+        answer(QStringLiteral("OK"), &asked);
+        QVERIFY(!v->openFile(theirs));
+        QVERIFY2(asked.contains(QStringLiteral("first Totems")), qPrintable(asked));
+        QCOMPARE(v->canvas->document().count(), had);
+        QVERIFY(v->suggested(false) != theirs);
+    }
+    void opensPiecesWithTheOldEnding() {
+        QTemporaryDir dir;
+        const QString old = dir.filePath(QStringLiteral("mine.turnings"));
+        auto v = windowIn(dir.path());
+        change(*v, 97);
+        QVERIFY(v->saveTo(old));
+        v = windowIn(dir.path());
+        QVERIFY(v->openFile(old));
+        QCOMPARE(v->canvas->document().bpm, 97);
+        QCOMPARE(v->suggested(false), old);                     // Save keeps the file it has
+        QCOMPARE(v->suggested(true), dir.filePath(QStringLiteral("mine.totems")));
+    }
     void keepsCopies() {
         QTemporaryDir dir;
         auto v = windowIn(dir.path());
@@ -2029,15 +2061,15 @@ private Q_SLOTS:
         v->keeper().settle();
         QCOMPARE(folders(), 1);
         const QString mine = dir.path() + QStringLiteral("/unsaved/") + QDir(dir.path() + QStringLiteral("/unsaved")).entryList(QDir::Dirs | QDir::NoDotAndDotDot)[0];
-        QCOMPARE(QDir(mine).entryList({QStringLiteral("*.turnings")}).size(), 3);
+        QCOMPARE(QDir(mine).entryList({QStringLiteral("*.totems")}).size(), 3);
         for (int i = 1; i <= 3; ++i) {                          // the last three, the newest first
-            QFile f(mine + QStringLiteral("/%1.turnings").arg(i));
+            QFile f(mine + QStringLiteral("/%1.totems").arg(i));
             QVERIFY(f.open(QIODevice::ReadOnly));
             QCOMPARE(fromJson(f.readAll(), nullptr)->bpm, 95 - i);
         }
         QVERIFY(other.others().isEmpty());                      // it is open here, so no other window offers it
         // Saving needs no copy any longer, and neither does undoing it all.
-        QVERIFY(v->saveTo(dir.filePath(QStringLiteral("mine.turnings"))));
+        QVERIFY(v->saveTo(dir.filePath(QStringLiteral("mine.totems"))));
         QCOMPARE(folders(), 0);
         QVERIFY(!v->canvas->modified());
         change(*v, 70);
@@ -2057,7 +2089,7 @@ private Q_SLOTS:
         QCOMPARE(toJson(v->canvas->document()), last);
         QVERIFY(v->canvas->modified());                         // for it is in no file as it is
         QVERIFY(v->needsName());
-        QCOMPARE(v->suggested(false), dir.filePath(QStringLiteral("mine.turnings")));
+        QCOMPARE(v->suggested(false), dir.filePath(QStringLiteral("mine.totems")));
         QCOMPARE(folders(), 1);                                 // under its new lock
         QVERIFY(other.others().isEmpty());
         // Of those that were let go of the last ten stay.
@@ -2068,7 +2100,7 @@ private Q_SLOTS:
         v->canvas->setSaved();
     }
     void dies() {                                               // only when the next test starts it, in a process of its own
-        const QString data = qEnvironmentVariable("TURNINGS_DIES_IN");
+        const QString data = qEnvironmentVariable("TOTEMS_DIES_IN");
         if (data.isEmpty()) return;
         auto v = windowIn(data);
         v->begin();
@@ -2084,7 +2116,7 @@ private Q_SLOTS:
         const auto crash = [&] {
             QProcess p;
             QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-            env.insert(QStringLiteral("TURNINGS_DIES_IN"), dir.path());
+            env.insert(QStringLiteral("TOTEMS_DIES_IN"), dir.path());
             env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
             p.setProcessEnvironment(env);
             p.start(QCoreApplication::applicationFilePath(), {QStringLiteral("dies")});
@@ -2130,7 +2162,7 @@ private Q_SLOTS:
         }
         // Opened with a file, that is what opens, and nothing is asked.
         QVERIFY(crash());
-        const QString path = dir.filePath(QStringLiteral("other.turnings"));
+        const QString path = dir.filePath(QStringLiteral("other.totems"));
         QFile f(path);
         QVERIFY(f.open(QIODevice::WriteOnly) && f.write(toJson(examples()[1].make())) > 0);
         f.close();
@@ -2192,26 +2224,26 @@ private Q_SLOTS:
         QTemporaryDir dir, docs;
         auto v = windowIn(dir.path());
         const QString documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-        QCOMPARE(v->suggested(false), documents + QStringLiteral("/First turn.turnings"));
+        QCOMPARE(v->suggested(false), documents + QStringLiteral("/First turn.totems"));
         // The file of an example is not written over by Save. One's own file is, and so is an example that has been changed there.
         const auto write = [&](const QString &name, const Document &d) { QFile f(docs.filePath(name)); if (f.open(QIODevice::WriteOnly)) f.write(toJson(d)); return f.fileName(); };
-        const QString example = write(QStringLiteral("4-clockwork.turnings"), examples()[3].make());
+        const QString example = write(QStringLiteral("4-clockwork.totems"), examples()[3].make());
         QCOMPARE(QString::fromLatin1(examples()[3].key), QStringLiteral("clockwork"));
         QVERIFY(v->openFile(example));
         QVERIFY(v->needsName());
-        QCOMPARE(v->suggested(false), documents + QStringLiteral("/Clockwork.turnings"));
-        const QString own = write(QStringLiteral("own.turnings"), examples()[3].make());
+        QCOMPARE(v->suggested(false), documents + QStringLiteral("/Clockwork.totems"));
+        const QString own = write(QStringLiteral("own.totems"), examples()[3].make());
         QVERIFY(v->openFile(own));
         QCOMPARE(v->suggested(false), own);
         QCOMPARE(v->suggested(true), own);
         // The folder that was last saved in is where the next is offered, after a restart too.
         QVERIFY(v->saveTo(own));
         v = windowIn(dir.path());
-        QCOMPARE(v->suggested(false), docs.filePath(QStringLiteral("First turn.turnings")));
+        QCOMPARE(v->suggested(false), docs.filePath(QStringLiteral("First turn.totems")));
     }
     void savesAndOpens() {
         QTemporaryDir dir;
-        const QString path = dir.filePath(QStringLiteral("piece.turnings"));
+        const QString path = dir.filePath(QStringLiteral("piece.totems"));
         w->openExample(QStringLiteral("clockwork"));
         QFile f(path);
         QVERIFY(f.open(QIODevice::WriteOnly));

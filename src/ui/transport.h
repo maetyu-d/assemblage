@@ -3,7 +3,7 @@
 #include <QSpinBox>
 #include <QWidget>
 
-namespace turnings {
+namespace totems {
 class Canvas;
 
 // The usual box for a number. Its arrows are drawn here, for a box in colours of its own loses the system's.

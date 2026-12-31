@@ -16,7 +16,7 @@
 class QLineEdit;
 class QMenu;
 
-namespace turnings {
+namespace totems {
 
 class Canvas final : public QWidget {
     Q_OBJECT

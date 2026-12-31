@@ -1,12 +1,12 @@
 // The real sound server: boots scsynth, loads the instruments, plays, stops. Skips when SuperCollider is not installed.
-// TURNINGS_TEST_DEVICE names the output to use, for example "BlackHole 2ch", which keeps it silent.
+// TOTEMS_TEST_DEVICE names the output to use, for example "BlackHole 2ch", which keeps it silent.
 #include "core/examples.h"
 #include "run/player.h"
 #include "sc/server.h"
 #include "sc/wav.h"
 #include "ui/window.h"
 #include <QtTest>
-using namespace turnings;
+using namespace totems;
 
 class TestSound : public QObject {
     Q_OBJECT
@@ -24,7 +24,7 @@ private Q_SLOTS:
         player.backend()->setSimulate(false);
         player.start(QThread::TimeCriticalPriority);
         ServerConfig config;
-        config.device = qEnvironmentVariable("TURNINGS_TEST_DEVICE");
+        config.device = qEnvironmentVariable("TOTEMS_TEST_DEVICE");
         server.boot(config, defs);
         QTRY_VERIFY2_WITH_TIMEOUT(server.info().state == ServerState::Ready || server.info().state == ServerState::Fault, qPrintable(server.logText()), 20000);
         QVERIFY2(server.info().state == ServerState::Ready, qPrintable(server.info().detail + u'\n' + server.logText()));
@@ -69,7 +69,7 @@ private Q_SLOTS:
         if (findScsynth().isEmpty()) QSKIP("scsynth is not installed");
         QTemporaryDir dir;
         auto w = std::make_unique<Window>(Paths{QStringLiteral(DEFS_DIR), {}, dir.filePath(QStringLiteral("takes, café"))});
-        w->config.device = qEnvironmentVariable("TURNINGS_TEST_DEVICE");
+        w->config.device = qEnvironmentVariable("TOTEMS_TEST_DEVICE");
         w->show();
         w->openExample(QStringLiteral("clockwork"));
         w->canvas->setSaved();
@@ -93,7 +93,7 @@ private Q_SLOTS:
         // From Run to Stop. The floor waits until the file is open, so the first note is whole.
         w->record();
         QCOMPARE(w->tape(), T::Waiting);
-        const QString keep = qEnvironmentVariable("TURNINGS_TEST_KEEP");       // a folder for pictures of it and the first take, to look at and listen to
+        const QString keep = qEnvironmentVariable("TOTEMS_TEST_KEEP");       // a folder for pictures of it and the first take, to look at and listen to
         if (!keep.isEmpty()) w->grab().save(keep + QStringLiteral("/waiting.png"));
         w->play();
         QTRY_VERIFY2_WITH_TIMEOUT(w->running(), qPrintable(w->server()->info().detail + w->server()->logText()), 20000);
@@ -177,7 +177,7 @@ private Q_SLOTS:
     void theWindowPlaysThroughScsynth() {
         if (findScsynth().isEmpty()) QSKIP("scsynth is not installed");
         Window w(Paths{QStringLiteral(DEFS_DIR)});
-        w.config.device = qEnvironmentVariable("TURNINGS_TEST_DEVICE");
+        w.config.device = qEnvironmentVariable("TOTEMS_TEST_DEVICE");
         w.show();
         QVERIFY(!w.simulating());
         w.openExample(QStringLiteral("clockwork"));

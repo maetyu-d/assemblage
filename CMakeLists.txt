@@ -23,24 +23,24 @@ endif()
 add_compile_definitions(QT_NO_CAST_TO_ASCII QT_NO_KEYWORDS)
 
 # The sound: the scsynth connection and instrument files, taken from Totems.
-add_library(turnings_sc STATIC
+add_library(totems_sc STATIC
   src/sc/osc.cpp src/sc/clock.cpp src/sc/registry.cpp src/sc/voice.cpp src/sc/backend.cpp src/sc/wav.cpp src/sc/server.cpp)
-target_include_directories(turnings_sc PUBLIC src)
-target_link_libraries(turnings_sc PUBLIC Qt6::Core Qt6::Network)
+target_include_directories(totems_sc PUBLIC src)
+target_link_libraries(totems_sc PUBLIC Qt6::Core Qt6::Network)
 
 # The sculpture as data, how it runs, and how its shape is read as sound.
-add_library(turnings_core STATIC
+add_library(totems_core STATIC
   src/core/model.cpp src/core/totem.cpp src/core/blocks.cpp src/core/mechanism.cpp src/core/rewrite.cpp src/core/sound.cpp src/core/examples.cpp src/core/ported.cpp src/run/player.cpp)
-target_link_libraries(turnings_core PUBLIC turnings_sc)
+target_link_libraries(totems_core PUBLIC totems_sc)
 
-option(TURNINGS_GUI "Build the desktop application" ON)
-if(TURNINGS_GUI)
-add_library(turnings_ui STATIC src/ui/solid.cpp src/ui/scene.cpp src/ui/canvas.cpp src/ui/view.cpp src/ui/blocks.cpp src/ui/actions.cpp src/ui/keys.cpp src/ui/navigator.cpp src/ui/transport.cpp src/ui/chooser.cpp src/ui/bench.cpp src/ui/keep.cpp src/ui/window.cpp)
-target_link_libraries(turnings_ui PUBLIC turnings_core Qt6::Widgets)
+option(TOTEMS_GUI "Build the desktop application" ON)
+if(TOTEMS_GUI)
+add_library(totems_ui STATIC src/ui/solid.cpp src/ui/scene.cpp src/ui/canvas.cpp src/ui/view.cpp src/ui/blocks.cpp src/ui/actions.cpp src/ui/keys.cpp src/ui/navigator.cpp src/ui/transport.cpp src/ui/chooser.cpp src/ui/bench.cpp src/ui/keep.cpp src/ui/window.cpp)
+target_link_libraries(totems_ui PUBLIC totems_core Qt6::Widgets)
 
 add_executable(TotemsII MACOSX_BUNDLE WIN32 src/ui/main.cpp)
-target_link_libraries(TotemsII PRIVATE turnings_ui)
-target_compile_definitions(TotemsII PRIVATE TURNINGS_VERSION="${PROJECT_VERSION}")
+target_link_libraries(TotemsII PRIVATE totems_ui)
+target_compile_definitions(TotemsII PRIVATE TOTEMS_VERSION="${PROJECT_VERSION}")
 set_target_properties(TotemsII PROPERTIES
   OUTPUT_NAME "Totems II"
   MACOSX_BUNDLE_GUI_IDENTIFIER org.totems.TotemsII
@@ -48,13 +48,13 @@ set_target_properties(TotemsII PROPERTIES
   MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
   MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})
 if(APPLE)
-  set(TURNINGS_RESOURCE_DIR $<TARGET_FILE_DIR:TotemsII>/../Resources)
+  set(TOTEMS_RESOURCE_DIR $<TARGET_FILE_DIR:TotemsII>/../Resources)
 else()
-  set(TURNINGS_RESOURCE_DIR $<TARGET_FILE_DIR:TotemsII>)
+  set(TOTEMS_RESOURCE_DIR $<TARGET_FILE_DIR:TotemsII>)
 endif()
 add_custom_target(stage_resources ALL
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/synthdefs/compiled ${TURNINGS_RESOURCE_DIR}/synthdefs
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/examples ${TURNINGS_RESOURCE_DIR}/examples VERBATIM)
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/synthdefs/compiled ${TOTEMS_RESOURCE_DIR}/synthdefs
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/examples ${TOTEMS_RESOURCE_DIR}/examples VERBATIM)
 add_dependencies(stage_resources TotemsII)
 endif()
 

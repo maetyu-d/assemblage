@@ -5,7 +5,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace turnings {
+namespace totems {
 
 Overview::Overview(Canvas *c, QWidget *parent) : QWidget(parent), canvas_(c) {
     setFixedSize(190, 110);

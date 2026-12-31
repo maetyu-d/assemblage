@@ -7,7 +7,7 @@
 #include "core/mechanism.h"
 #include <memory>
 
-namespace turnings {
+namespace totems {
 
 // What of a part can be rewritten.
 struct Shape {

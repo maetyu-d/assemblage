@@ -4,7 +4,7 @@
 #include "sc/registry.h"
 #include <vector>
 
-namespace turnings {
+namespace totems {
 
 namespace limits { inline constexpr int voices = 64; }
 

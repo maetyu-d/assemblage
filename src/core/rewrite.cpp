@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace turnings {
+namespace totems {
 
 static constexpr int kPast = 24;            // more than can happen between a change and its being seen
 static constexpr int kAtOnce = 64;          // changes in one moment, on the whole floor

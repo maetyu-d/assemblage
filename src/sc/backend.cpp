@@ -4,7 +4,7 @@
 #include <QThread>
 #include <cmath>
 
-namespace turnings {
+namespace totems {
 
 using osc::Message;
 static constexpr qint64 kMs = 1000000, kSec = 1000000000;

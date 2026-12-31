@@ -8,7 +8,7 @@ execute_process(COMMAND ${SCLANG} -D ${SCRIPT} ${MANIFESTS} ${WORK} RESULT_VARIA
 if(NOT rc EQUAL 0)
   message(FATAL_ERROR "sclang failed (${rc}):\n${log}")
 endif()
-foreach(def totems_sine totems_pulse totems_noise totems_acid totems_kick totems_clap totems_hat totems_pad totems_master turnings_record)
+foreach(def totems_sine totems_pulse totems_noise totems_acid totems_kick totems_clap totems_hat totems_pad totems_master totems_record)
   set(f ${def}_v1.scsyndef)
   if(NOT EXISTS ${WORK}/${f})
     message(FATAL_ERROR "sclang did not write ${f}:\n${log}")

@@ -9,10 +9,10 @@
 #include <QRegularExpression>
 #include <algorithm>
 
-namespace turnings {
+namespace totems {
 
 using namespace totem;
-using PartKind = turnings::Kind;
+using PartKind = totems::Kind;
 static constexpr double kNear = 20;             // how far from the pointer a place can be and still be the one meant
 
 QString Canvas::tidied(const QString &code) { return code.contains(u';') ? code : pretty(code); }       // what is noted beside the code stays where it was written
@@ -40,7 +40,7 @@ QString Canvas::faceOf(PartId id) const { const Part *p = shown_.part(id); retur
 // Whether a totem that says `was` can say `next`. A sound without the control it is given is no better than what cannot be read.
 bool Canvas::readable(const QString &was, const QString &next) const {
     const CarvedPtr k = carveOnce(next);
-    if (!k->readable() || next.size() > turnings::limits::code) return false;
+    if (!k->readable() || next.size() > totems::limits::code) return false;
     return !player_ || soundProblem(*k, player_->registry()).isEmpty() || !soundProblem(*carve(was), player_->registry()).isEmpty();
 }
 

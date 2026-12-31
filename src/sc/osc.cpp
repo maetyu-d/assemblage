@@ -3,7 +3,7 @@
 #include <QtEndian>
 #include <cstring>
 
-namespace turnings::osc {
+namespace totems::osc {
 namespace {
 
 template <class T> void put(QByteArray &b, T v) {

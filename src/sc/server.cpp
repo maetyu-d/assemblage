@@ -6,7 +6,7 @@
 #include <QTcpServer>
 #include <QTimer>
 
-namespace turnings {
+namespace totems {
 
 QString findScsynth(const QString &saved) {
     if (!saved.isEmpty()) return QFileInfo(saved).isExecutable() ? saved : QString();
@@ -134,7 +134,7 @@ void ServerProcess::quit() {
 Server::Server(ScBackend *b, QObject *parent) : QObject(parent), backend_(b), process_(new ServerProcess(b)) {
     qRegisterMetaType<ServerInfo>();
     qRegisterMetaType<ServerConfig>();
-    qRegisterMetaType<QList<DefFile>>("QList<turnings::DefFile>");
+    qRegisterMetaType<QList<DefFile>>("QList<totems::DefFile>");
     process_->moveToThread(&control_);
     connect(&control_, &QThread::finished, process_, &QObject::deleteLater);
     connect(process_, &ServerProcess::log, this, [this](const QString &l) {

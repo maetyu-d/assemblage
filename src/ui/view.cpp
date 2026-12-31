@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace turnings {
+namespace totems {
 
 static constexpr double kFlash = 260e6;                 // how long a stack stays lit by a note, in ns
 static constexpr double kRead = 1.0;                    // at this zoom the writing on a totem can be read

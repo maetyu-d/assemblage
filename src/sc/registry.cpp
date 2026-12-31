@@ -11,7 +11,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace turnings {
+namespace totems {
 
 int InstrumentDef::controlIndex(const QString &k) const {
     for (int i = 0; i < controls.size(); ++i)

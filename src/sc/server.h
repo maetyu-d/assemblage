@@ -5,7 +5,7 @@
 #include <QProcess>
 #include <QThread>
 
-namespace turnings {
+namespace totems {
 
 struct ServerConfig {
     QString program;                // empty: search
@@ -20,7 +20,7 @@ class ServerProcess final : public QObject {
 public:
     ServerProcess(ScBackend *b) : backend_(b) {}
 public Q_SLOTS:
-    void boot(const turnings::ServerConfig &c, const QList<turnings::DefFile> &defs);
+    void boot(const totems::ServerConfig &c, const QList<totems::DefFile> &defs);
     void terminate();               // now; never waits for the server's cooperation
     void terminateSession(int session);
     void terminateIn(int ms);
@@ -55,7 +55,7 @@ public:
     QString version() const { return version_; }
 Q_SIGNALS:
     void changed();
-    void taped(const turnings::Taped &);
+    void taped(const totems::Taped &);
 private:
     ScBackend *backend_;
     QThread control_;
@@ -66,6 +66,6 @@ private:
 };
 
 }
-Q_DECLARE_METATYPE(turnings::ServerConfig)
-Q_DECLARE_METATYPE(turnings::ServerInfo)
-Q_DECLARE_METATYPE(turnings::Taped)
+Q_DECLARE_METATYPE(totems::ServerConfig)
+Q_DECLARE_METATYPE(totems::ServerInfo)
+Q_DECLARE_METATYPE(totems::Taped)

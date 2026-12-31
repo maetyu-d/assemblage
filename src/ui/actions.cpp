@@ -6,9 +6,9 @@
 #include <QMenu>
 #include <algorithm>
 
-namespace turnings {
+namespace totems {
 using namespace totem;
-using PartKind = turnings::Kind;
+using PartKind = totems::Kind;
 
 // ---- Where a new thing goes
 
@@ -58,7 +58,7 @@ void Canvas::placeNew(Stack parts, bool foot, QPointF at) {
         Sculpture s;
         s.foot = foot;
         s.stack = parts;
-        const Standing st = turnings::stand(s, 0.0);
+        const Standing st = totems::stand(s, 0.0);
         const double base = foot ? form::footRadius : 0;
         at = clearOf(d, std::max(st.left, base) + 6, std::max(st.right, base) + 6, std::max(-st.top, form::footHeight), at);
         const PartId id = d.stand(parts, at.x(), at.y(), foot);
@@ -196,7 +196,7 @@ void Canvas::setDown(PartId id) {
         Sculpture s;
         s.foot = false;
         s.stack = parts;
-        const Standing st = turnings::stand(s, 0.0);
+        const Standing st = totems::stand(s, 0.0);
         const QPointF to = clearOf(d, st.left + 6, st.right + 6, -st.top, beside);
         return d.stand(std::move(parts), to.x(), to.y(), false) != 0;
     });

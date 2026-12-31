@@ -11,7 +11,7 @@
 #include <QSpinBox>
 #include <cmath>
 
-namespace turnings {
+namespace totems {
 
 static int lowest(const Part &p) { return p.kind == Kind::Drum ? 0 : lowestStep(p); }
 static int highest(const Part &p) { return p.kind == Kind::Drum ? int(kLong) : highestStep(p); }

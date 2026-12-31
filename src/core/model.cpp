@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace turnings {
+namespace totems {
 
 static const char *const kKinds[] = {"drum", "cam", "gear", "yoke", "cast", "landing", "gate", "totem"};
 static const char *const kCams[] = {"lift", "reach", "shine", "climb", "glide", "lean", "tone", "chance"};
@@ -792,6 +792,8 @@ std::optional<Document> fromJson(const QByteArray &bytes, QString *error) {
         const QJsonObject root = QJsonDocument::fromJson(bytes, &pe).object();
         if (pe.error != QJsonParseError::NoError) why = QStringLiteral("Not valid JSON: ") + pe.errorString();
         else if (root[u"schema"].toInt() < 1 || root[u"schema"].toInt() > 5) why = QStringLiteral("This file was made by a newer version");
+        else if (!root[u"sculptures"].isArray())            // the files of the first Totems have the same ending. Opened as an empty floor, one would be lost at the next Save
+            why = root.contains(u"nodes") ? QStringLiteral("This is a piece for the first Totems, which Totems II cannot open") : QStringLiteral("This is not a Totems II piece");
         else {
             try {
                 Document d;

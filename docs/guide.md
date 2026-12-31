@@ -173,6 +173,8 @@ While you carry a part, bars show where it can go, and the line at the bottom sa
 
 **Cmd+S** saves. A new piece is offered a place in Documents, or in the folder you last saved in. An example asks for a name of its own, so the original stays as it was, even when it was opened from its file.
 
+Pieces are `.totems` files. The first Totems gives its own the same ending, but they are not the same inside, so neither app opens the other's. Older pieces that end in `.turnings` open as they did.
+
 Every 15 seconds Totems II also keeps a copy of a piece that has changed since it was saved. If it stops short, it offers you that piece the next time it opens. If you close a piece without saving and wish you had not, look in **File, Open Unsaved Work**: the last ten are there. A piece you get back from there is not in a file until you save it. Each window keeps its own, so several can be open at once.
 
 ### Recording

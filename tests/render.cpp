@@ -1,5 +1,5 @@
 // Plays a piece offline through scsynth, with the same notes and the same encoding as the live player, and measures the result.
-// render PIECE TURNS OUT.wav      PIECE is a .turnings file or the key of one of the pieces that come with Totems II
+// render PIECE TURNS OUT.wav      PIECE is a .totems file or the key of one of the pieces that come with Totems II
 #include "core/examples.h"
 #include "run/player.h"
 #include "sc/server.h"
@@ -9,7 +9,7 @@
 #include <QProcess>
 #include <QTemporaryDir>
 #include <cmath>
-using namespace turnings;
+using namespace totems;
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     if (argc < 4) { printf("render PIECE TURNS OUT.wav\n"); return 2; }

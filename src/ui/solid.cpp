@@ -3,7 +3,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace turnings {
+namespace totems {
 
 double across(double a) { return a - std::floor(a + 0.5); }
 

@@ -8,7 +8,7 @@
 #include <functional>
 #include <memory>
 
-namespace turnings {
+namespace totems {
 
 class Keeper {
 public:

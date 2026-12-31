@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstddef>
 
-namespace turnings::totem {
+namespace totems::totem {
 
 namespace limits {
 inline constexpr int edits = 16, ahead = 1024, nodes = 2048, depth = 48, listItems = 64, visits = 4096, frames = 32, notes = 16, arenaBytes = 128 * 1024, code = 8192;

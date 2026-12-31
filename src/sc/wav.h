@@ -3,7 +3,7 @@
 #include <QString>
 #include <optional>
 
-namespace turnings {
+namespace totems {
 
 struct Wav {
     int channels = 0, rate = 0, bits = 0;

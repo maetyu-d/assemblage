@@ -12,7 +12,7 @@
 #include <optional>
 #include <vector>
 
-namespace turnings::totem {
+namespace totems::totem {
 
 enum class Tag : quint8 { Form, Bindings, Params, Binding, Control, Declaration, Reference, Instrument, Number, Boolean, Aim, Hole };
 

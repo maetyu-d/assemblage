@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace turnings {
+namespace totems {
 
 // The same materials as Totems, so a sound looks the same in both.
 const QList<Material> &materials() {
@@ -141,7 +141,7 @@ PlayEvent voice(const Part &drum, quint8 peg, const Flow &f, double x, const Reg
 
 }
 
-namespace turnings {
+namespace totems {
 
 PlayEvent voice(const totem::Sounding &s, const Flow &f, double x, const Registry &reg) {
     PlayEvent e;

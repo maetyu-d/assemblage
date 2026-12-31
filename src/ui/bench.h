@@ -4,7 +4,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 
-namespace turnings {
+namespace totems {
 
 // A drum's holes or a cam's steps in a row. The one at the front is marked while it turns.
 class Strip final : public QWidget {

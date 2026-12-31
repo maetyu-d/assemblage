@@ -6,7 +6,7 @@
 #include <optional>
 #include <variant>
 
-namespace turnings::osc {
+namespace totems::osc {
 
 using Arg = std::variant<qint32, float, QByteArray, QString, double, qint64>;  // blob is QByteArray
 struct Message {

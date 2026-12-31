@@ -8,7 +8,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 
-namespace turnings {
+namespace totems {
 
 // Each choice on a line: its colour, its name, and what it does in fainter words after it. Drawn here and not with a list from Qt, whose rows
 // have brought the program down when it was cleared while a screen reader had hold of them. The box above says which one is chosen instead.

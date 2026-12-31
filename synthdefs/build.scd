@@ -68,7 +68,7 @@ var status = 0;   // exit does not return from the script, so it is called once,
             Out.ar(out, Limiter.ar(sig, ceiling, 0.005));
         }),
         // Stands after the master and writes what goes out to the file that buf has open.
-        SynthDef(\turnings_record_v1, { |in = 0, buf = 0|
+        SynthDef(\totems_record_v1, { |in = 0, buf = 0|
             DiskOut.ar(buf, In.ar(in, 2));
         })
     ];
@@ -77,7 +77,7 @@ var status = 0;   // exit does not return from the script, so it is called once,
         var desc = def.asSynthDesc;
         var names = desc.controls.select { |c| c.name.notNil }.collect { |c| c.name.asString };
         if(desc.hasGate) { Error("% must not have a gate".format(def.name)).throw };
-        if(["totems_master_v1", "turnings_record_v1"].includesEqual(def.name.asString).not) {
+        if(["totems_master_v1", "totems_record_v1"].includesEqual(def.name.asString).not) {
             var json = (manifests +/+ def.name ++ ".json").parseJSONFile;
             var listed = json["controls"];
             if(json["def"] != def.name.asString) { Error("% manifest names another definition".format(def.name)).throw };

@@ -6,7 +6,7 @@
 #include "run/player.h"
 #include <QJsonDocument>
 #include <QtTest>
-using namespace turnings;
+using namespace totems;
 
 // Where the floor was, in turns, at each pluck of a stack as the floor goes from `from` up to, but not as far as, `turns`.
 struct Heard { double at; PartId drum; int hole; Flow flow; };
@@ -1657,7 +1657,7 @@ private Q_SLOTS:
         for (const Example &e : examples()) {
             const Document d = e.make();
             for (const Sculpture &s : d.sculptures) climb(s.stack, {}, {s.id, 0}, [&](const Part &p, const Flow &, const StackRef &, int) {
-                if (p.kind != turnings::Kind::Totem) return;
+                if (p.kind != totems::Kind::Totem) return;
                 const CarvedPtr k = carve(p.code);
                 const QStringList all = words(*k);
                 const QList<Slot> places = slotsOf(*k);

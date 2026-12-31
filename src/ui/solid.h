@@ -8,7 +8,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
-namespace turnings {
+namespace totems {
 
 // Where a place on a rim is drawn, as a part of the width: 0 is at the wire, -0.5 and 0.5 are the two edges. a is in turns.
 double across(double a);

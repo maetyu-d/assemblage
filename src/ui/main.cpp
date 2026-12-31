@@ -23,10 +23,10 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QApplication::setOrganizationName(QStringLiteral("Totems II"));
     QApplication::setApplicationName(QStringLiteral("Totems II"));
-    QApplication::setApplicationVersion(QStringLiteral(TURNINGS_VERSION));
-    const turnings::Paths paths = turnings::standardPaths();
-    turnings::carryOver(paths.data);
-    turnings::Window w(paths);
+    QApplication::setApplicationVersion(QStringLiteral(TOTEMS_VERSION));
+    const totems::Paths paths = totems::standardPaths();
+    totems::carryOver(paths.data);
+    totems::Window w(paths);
     w.showMaximized();                                      // it fills the screen, beside the Dock and the menu bar
     leaveCleanly();
     const QStringList args = QApplication::arguments();

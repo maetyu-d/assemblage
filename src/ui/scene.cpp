@@ -4,7 +4,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace turnings {
+namespace totems {
 
 static QColor mix(const QColor &a, const QColor &b, double t) {
     const auto one = [t](int x, int y) { return int(std::lround(x + (y - x) * t)); };

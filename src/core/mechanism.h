@@ -5,7 +5,7 @@
 #include <QHash>
 #include <QPointF>
 
-namespace turnings {
+namespace totems {
 
 // The pegs that a drum has had go past the wire: what a striker above it is moved by. It is worked out from how far the drum
 // has turned, like everything else, so nothing has to be counted as it happens.

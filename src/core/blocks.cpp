@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace turnings::totem {
+namespace totems::totem {
 
 static const Node &at(const Carved &c, int n) { return c.nodes[size_t(n)]; }
 static int indexOf(const Carved &c, int node) {

@@ -12,7 +12,7 @@
 #include <QTimer>
 #include <QToolButton>
 
-namespace turnings {
+namespace totems {
 
 // Where the compiled instruments and their manifests are, where copies of unsaved pieces are kept, and where recordings go. No copies are kept if that is empty.
 struct Paths { QString synthdefs, data = {}, recordings = {}; };

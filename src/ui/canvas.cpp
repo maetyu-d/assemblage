@@ -10,7 +10,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace turnings {
+namespace totems {
 
 static constexpr qint64 kMs = 1000000;
 static constexpr double kFlashMs = 190, kStruckMs = 300;       // how long a peg shines, and how long anything at all shows that it sounded
