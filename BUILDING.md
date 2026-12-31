@@ -41,7 +41,7 @@ On this Mac ctest is not on the PATH. It is in `~/.local/opt/cmake/CMake.app/Con
 | `src/sc` | OSC, the scsynth connection and child process, the instrument registry. Taken from Totems |
 | `src/ui` | Drawing, the floor, the bench, the window. `view.cpp` is what is seen from near and far: names, words, belts in the ground, what sounds. `navigator.cpp` is the map and the zoom buttons, `transport.cpp` the tempo and the count of beats |
 | `synthdefs` | Source, manifests and compiled instruments, taken from Totems, and the recorder |
-| `examples` | The twenty-eight pieces as files, written by `make_examples` |
+| `examples` | The twenty-nine pieces as files, written by `make_examples` |
 | `tests` | Mechanism, window and sound tests, and four tools |
 
 ## Tools

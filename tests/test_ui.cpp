@@ -1764,6 +1764,23 @@ private Q_SLOTS:
         QCOMPARE(c->document().part(chief2)->hears, QList<PartId>{cam2});
         c->holdAt(std::nullopt);
     }
+    // The change is tried on the piece as the totems have made it as well as on the piece as it was made, so it has to stand being made twice.
+    void aPartFromTheRackLandsOnAPieceThatHasRewrittenItself() {
+        w->openExample(QStringLiteral("spare-steps"));
+        c->holdAt(3.4);
+        c->grab();
+        QVERIFY(!c->became().parts.isEmpty());
+        const PartId foot = c->document().sculptures[0].id;
+        const int had = c->document().count();
+        for (const char *name : {"lean", "kick"}) {
+            drag(c->rackTile(QString::fromLatin1(name)), c->seatAt({{foot, 0}, 0}) + QPointF(4, -6));
+            const Part &p = c->document().sculptures[0].stack[0];
+            QCOMPARE(p.kind == Kind::Cam ? camName(p.cam) : p.sound, QString::fromLatin1(name));
+            QCOMPARE(c->selected(), p.id);
+        }
+        QCOMPARE(c->document().count(), had + 2);
+        c->holdAt(std::nullopt);
+    }
     void chanceAndOnceOnTheBench() {
         const PartId foot = c->document().sculptures[0].id;
         for (const char *name : {"chance", "dice", "once"}) {

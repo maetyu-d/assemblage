@@ -856,7 +856,7 @@ void Canvas::drop() {
         }
         Stack parts;
         if (fromRack || copy) {
-            parts = std::move(fresh);
+            parts = fresh;                          // not moved: this can be asked for twice
             d.renumber(parts);
         } else if (!d.take(source, alone, &parts)) return false;
         if (toRack) return true;

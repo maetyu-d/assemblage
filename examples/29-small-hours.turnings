@@ -1,0 +1,397 @@
+{
+    "bpm": 86,
+    "schema": 5,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "name": "chords",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "round": true,
+                    "shapes": "lean",
+                    "steps": [
+                        4
+                    ]
+                },
+                {
+                    "code": "(share ((chord (/\n                 (- (mod clock 8) (mod clock 2))\n                 2))\n        (late (> (mod clock 16) 7))\n        (third (at (list 1.189 1.26 1.189 1.189) chord))\n        (top (at (list 1.122 1.122 1.122 0.891) chord))))\n(lift (at (list 0 -4 -7 -5) chord))",
+                    "kind": "totem",
+                    "ticks": 1
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "3000000000200100",
+                    "pitch": -24,
+                    "ring": 0.9,
+                    "round": true,
+                    "sound": "sine",
+                    "tone": {
+                        "level": 1.2
+                    }
+                },
+                {
+                    "a": 1,
+                    "b": 2,
+                    "c": 1,
+                    "does": "ratio",
+                    "kind": "gear",
+                    "round": true
+                },
+                {
+                    "a": 1,
+                    "b": 8,
+                    "kind": "cam",
+                    "round": true,
+                    "shapes": "shine",
+                    "steps": [
+                        3,
+                        3,
+                        4,
+                        5,
+                        5,
+                        4,
+                        3,
+                        2
+                    ]
+                },
+                {
+                    "kind": "yoke",
+                    "left": [
+                        {
+                            "kind": "drum",
+                            "pegs": "3000000000000000",
+                            "pitch": -5,
+                            "ring": 5.4,
+                            "round": true,
+                            "sound": "pad",
+                            "tone": {
+                                "cutoff": 700
+                            }
+                        }
+                    ],
+                    "right": [
+                        {
+                            "kind": "drum",
+                            "pegs": "2000000000000000",
+                            "pitch": 0,
+                            "ring": 5.4,
+                            "round": true,
+                            "sound": "pad",
+                            "tone": {
+                                "cutoff": 800
+                            }
+                        }
+                    ]
+                },
+                {
+                    "code": "(when (zmod clock 32)\n  (play pad :amp 0.14 :dur 5.4 :cutoff 900\n    :freq (* 220 third))\n  (play pad :amp 0.09 :dur 5.4 :cutoff 1300 :pan 0.3\n    :freq (* 440 top)))",
+                    "kind": "totem",
+                    "ticks": 32
+                },
+                {
+                    "code": "(when (and late (< (mod (* clock 3) 8) 3))\n  (play pulse :amp 0.06 :dur 0.14 :cutoff 1100\n    :width 0.35 :pan 0.6\n    :freq (* 220 (at (list 1 1.5 third 2 top) clock))))",
+                    "kind": "totem",
+                    "ticks": 32
+                }
+            ],
+            "x": -470,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "name": "tune",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 2,
+                    "c": 1,
+                    "does": "ratio",
+                    "kind": "gear",
+                    "round": true
+                },
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "pulley": 3,
+                    "round": true,
+                    "shapes": "lift",
+                    "steps": [
+                        7,
+                        7,
+                        7,
+                        5,
+                        3,
+                        3,
+                        2,
+                        3,
+                        3,
+                        3,
+                        0,
+                        0,
+                        -2,
+                        -2,
+                        0,
+                        0
+                    ]
+                },
+                {
+                    "kind": "yoke",
+                    "left": [
+                        {
+                            "kind": "drum",
+                            "pegs": "3002201200302010",
+                            "pitch": 0,
+                            "pulley": 1,
+                            "ring": 0.6,
+                            "round": true,
+                            "sound": "sine",
+                            "tone": {
+                                "level": 1.4
+                            }
+                        }
+                    ],
+                    "right": [
+                        {
+                            "kind": "drum",
+                            "pegs": "2001101100201010",
+                            "pitch": 0,
+                            "ring": 0.5,
+                            "round": true,
+                            "sound": "pulse",
+                            "tone": {
+                                "cutoff": 600,
+                                "level": 1.5,
+                                "tune": 8,
+                                "width": 0.3
+                            }
+                        }
+                    ]
+                },
+                {
+                    "code": "(when (= (since) 6)\n  (play sine :freq 440 :amp 0.12 :dur 0.5 :pan 0.5))\n(when (= (since) 12)\n  (play sine :freq 880 :amp 0.03 :dur 0.4 :pan -0.6))",
+                    "hears": [
+                        1
+                    ],
+                    "kind": "totem",
+                    "ticks": 32
+                }
+            ],
+            "x": -40,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "name": "beat",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "round": true,
+                    "shapes": "lean",
+                    "steps": [
+                        -5
+                    ]
+                },
+                {
+                    "a": 1,
+                    "b": 16,
+                    "kind": "cam",
+                    "round": true,
+                    "shapes": "reach",
+                    "steps": [
+                        0,
+                        4,
+                        4,
+                        4,
+                        4,
+                        4,
+                        4,
+                        4
+                    ]
+                },
+                {
+                    "a": 53,
+                    "b": 8,
+                    "c": 1,
+                    "does": "swing",
+                    "kind": "gear",
+                    "round": true
+                },
+                {
+                    "a": 1,
+                    "b": 2,
+                    "c": 1,
+                    "does": "ratio",
+                    "kind": "gear",
+                    "round": true
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "3020000000300000300000200032000000300000300002003002000000300020",
+                    "pitch": 2,
+                    "pulley": 2,
+                    "ring": 0.24,
+                    "round": true,
+                    "sound": "kick",
+                    "tone": {
+                        "level": 0.8,
+                        "punch": 0.7
+                    }
+                },
+                {
+                    "kind": "yoke",
+                    "left": [
+                        {
+                            "kind": "drum",
+                            "pegs": "0000300101003001010030000100301000003001001000300100301000003121",
+                            "pitch": -10,
+                            "ring": 0.15,
+                            "round": true,
+                            "sound": "clap",
+                            "tone": {
+                                "level": 1.1
+                            }
+                        },
+                        {
+                            "code": "(when (and (below) (= (mod clock 8) 4))\n  (play sine :freq 185 :amp 0.24 :dur 0.09)\n  (play noise :freq 2100 :amp 0.13 :dur 0.1))",
+                            "kind": "totem",
+                            "ticks": 64
+                        }
+                    ],
+                    "right": [
+                        {
+                            "kind": "drum",
+                            "pegs": "20102011201020102010201120102110",
+                            "pitch": 16,
+                            "ring": 0.05,
+                            "round": true,
+                            "sound": "noise",
+                            "tone": {
+                                "level": 0.8
+                            }
+                        }
+                    ]
+                },
+                {
+                    "a": 2,
+                    "b": 1,
+                    "c": 1,
+                    "does": "ratio",
+                    "kind": "gear",
+                    "round": true
+                },
+                {
+                    "code": "(let ((cut (list 0 0 0 4 0 0 2 1)))\n  (let ((n (at cut (/ (- clock (mod clock 8)) 8))))\n    (when (> n 0)\n      (when (zmod clock n)\n        (play clap :amp 0.24 :dur 0.05\n          :freq (+ 500 (* 190 (mod clock 8)))\n          :pan (rand -0.7 0.7)))))\n  (when (= (mod clock 64) 63)\n    (rotate cut 3))\n  (when (= (mod clock 128) 127)\n    (rotate (of 1) 16)))",
+                    "hears": [
+                        2
+                    ],
+                    "kind": "totem",
+                    "ticks": 64
+                },
+                {
+                    "a": 32,
+                    "b": 11,
+                    "c": 1,
+                    "does": "ratio",
+                    "kind": "gear",
+                    "round": true
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "30110201021",
+                    "pitch": 0,
+                    "pulley": 4,
+                    "ring": 0.05,
+                    "round": true,
+                    "sound": "hat",
+                    "tone": {
+                        "level": 1.2
+                    }
+                },
+                {
+                    "a": 5,
+                    "b": 1,
+                    "c": 1,
+                    "does": "striker",
+                    "kind": "gear",
+                    "round": true
+                },
+                {
+                    "a": 5,
+                    "b": 7,
+                    "kind": "cam",
+                    "round": true,
+                    "shapes": "lean",
+                    "steps": [
+                        -5,
+                        4,
+                        -2,
+                        6,
+                        -6,
+                        2,
+                        5
+                    ]
+                },
+                {
+                    "a": 5,
+                    "b": 7,
+                    "kind": "cam",
+                    "pulley": 5,
+                    "round": true,
+                    "shapes": "lift",
+                    "steps": [
+                        12,
+                        19,
+                        15,
+                        24,
+                        17,
+                        12,
+                        22
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "20120",
+                    "pitch": 12,
+                    "ring": 0.07,
+                    "round": true,
+                    "sound": "pulse",
+                    "tone": {
+                        "cutoff": 3200,
+                        "level": 0.5,
+                        "width": 0.2
+                    }
+                }
+            ],
+            "x": 560,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "name": "answer",
+            "stack": [
+                {
+                    "code": "(let ((answer (list 10 10 10 7 5 5 3 5 5 5 7 7 2 2 -2 -2)))\n  (when (= (mod clock 64) 48)\n    (handover answer (of 1) 16))\n  (when (= (mod clock 64) 31)\n    (rotate (of 2) 3))\n  (when (= (mod clock 128) 127)\n    (rotate (of 3) 1)))",
+                    "hears": [
+                        3,
+                        4,
+                        5
+                    ],
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 980,
+            "y": 0
+        }
+    ]
+}

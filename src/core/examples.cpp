@@ -529,6 +529,72 @@ static Document changingHands() {
     return d;
 }
 
+// Slow and sad, over a break that is neither, with both kinds of part in every stack. A totem at the bottom of the first names the chord and lifts all
+// that stands on it: a bass and two pads that are turned, and the two upper notes of each chord and a broken chord, which are written. The tune is a cam
+// and two drums, answered by a totem that plays whatever note the cam has come to a little after each one it hears.
+// The break is sixty-four holes in two turns, so it goes at twice the speed of the rest. A totem on the snare drum gives the backbeats a body. The tall
+// one cuts it up: it plays bursts by a list that it turns round every turn, and turns the kick round by a bar every two, so that the kick never falls
+// the same way against the snare. Over it, hats eleven steps long knock a striker, and each knock moves a cam of seven notes one on. The break is
+// silent for two turns in every sixteen.
+// The totem at the right plays nothing: it holds the second half of the tune and hands it to the cam, called a turn ahead, and turns the hats and the
+// seven notes round. All that can be is seen front on, as circles.
+static Document smallHours() {
+    Document d;
+    d.bpm = 86;
+    const PartId chords = add(d, -470, {
+        cam(CamKind::Lean, {4}),                                      // back to the middle, for the bass
+        carved(QStringLiteral("(share ((chord (/\n                 (- (mod clock 8) (mod clock 2))\n                 2))\n        (late (> (mod clock 16) 7))\n        (third (at (list 1.189 1.26 1.189 1.189) chord))\n        (top (at (list 1.122 1.122 1.122 0.891) chord))))\n(lift (at (list 0 -4 -7 -5) chord))"), 1),
+        toned(drum(QStringLiteral("sine"), QStringLiteral("3000000000200100"), -24, 0.9), {{QStringLiteral("level"), 1.2}}),
+        gear(GearKind::Ratio, 1, 2),
+        cam(CamKind::Shine, {3, 3, 4, 5, 5, 4, 3, 2}, 1, 8),
+        yoke({toned(drum(QStringLiteral("pad"), QStringLiteral("3000000000000000"), -5, 5.4), {{QStringLiteral("cutoff"), 700}})},
+             {toned(drum(QStringLiteral("pad"), QStringLiteral("2000000000000000"), 0, 5.4), {{QStringLiteral("cutoff"), 800}})}),
+        carved(QStringLiteral("(when (zmod clock 32)\n  (play pad :amp 0.14 :dur 5.4 :cutoff 900\n    :freq (* 220 third))\n  (play pad :amp 0.09 :dur 5.4 :cutoff 1300 :pan 0.3\n    :freq (* 440 top)))"), 32),
+        carved(QStringLiteral("(when (and late (< (mod (* clock 3) 8) 3))\n  (play pulse :amp 0.06 :dur 0.14 :cutoff 1100\n    :width 0.35 :pan 0.6\n    :freq (* 220 (at (list 1 1.5 third 2 top) clock))))"), 32),
+    });
+    d.sculpture(chords)->name = QStringLiteral("chords");
+    const PartId tune = add(d, -40, {
+        gear(GearKind::Ratio, 1, 2),
+        cam(CamKind::Lift, {7, 7, 7, 5, 3, 3, 2, 3, 3, 3, 0, 0, -2, -2, 0, 0}),
+        yoke({toned(drum(QStringLiteral("sine"), QStringLiteral("3002201200302010"), 0, 0.6), {{QStringLiteral("level"), 1.4}})},
+             {toned(drum(QStringLiteral("pulse"), QStringLiteral("2001101100201010"), 0, 0.5), {{QStringLiteral("cutoff"), 600}, {QStringLiteral("width"), 0.3}, {QStringLiteral("tune"), 8}, {QStringLiteral("level"), 1.5}})}),
+        carved(QStringLiteral("(when (= (since) 6)\n  (play sine :freq 440 :amp 0.12 :dur 0.5 :pan 0.5))\n(when (= (since) 12)\n  (play sine :freq 880 :amp 0.03 :dur 0.4 :pan -0.6))"), 32),
+    });
+    d.sculpture(tune)->name = QStringLiteral("tune");
+    const PartId notes = d.sculpture(tune)->stack[1].id;
+    d.hear(d.sculpture(tune)->stack[3].id, d.sculpture(tune)->stack[2].left[0].id);
+    const PartId beat = add(d, 560, {
+        cam(CamKind::Lean, {-5}),
+        cam(CamKind::Reach, {0, 4, 4, 4, 4, 4, 4, 4}, 1, 16),
+        gear(GearKind::Swing, 53, 8),
+        gear(GearKind::Ratio, 1, 2),                                  // the break is four bars of its own, at twice the speed, in two turns
+        toned(drum(QStringLiteral("kick"), QStringLiteral("3020000000300000" "3000002000320000" "0030000030000200" "3002000000300020"), 2, 0.24), {{QStringLiteral("punch"), 0.7}, {QStringLiteral("level"), 0.8}}),
+        yoke({toned(drum(QStringLiteral("clap"), QStringLiteral("0000300101003001" "0100300001003010" "0000300100100030" "0100301000003121"), -10, 0.15), {{QStringLiteral("level"), 1.1}}),
+              carved(QStringLiteral("(when (and (below) (= (mod clock 8) 4))\n  (play sine :freq 185 :amp 0.24 :dur 0.09)\n  (play noise :freq 2100 :amp 0.13 :dur 0.1))"), 64)},
+             {toned(drum(QStringLiteral("noise"), QStringLiteral("20102011201020102010201120102110"), 16, 0.05), {{QStringLiteral("level"), 0.8}})}),
+        gear(GearKind::Ratio, 2, 1),
+        carved(QStringLiteral("(let ((cut (list 0 0 0 4 0 0 2 1)))\n  (let ((n (at cut (/ (- clock (mod clock 8)) 8))))\n    (when (> n 0)\n      (when (zmod clock n)\n        (play clap :amp 0.24 :dur 0.05\n          :freq (+ 500 (* 190 (mod clock 8)))\n          :pan (rand -0.7 0.7)))))\n  (when (= (mod clock 64) 63)\n    (rotate cut 3))\n  (when (= (mod clock 128) 127)\n    (rotate (of 1) 16)))"), 64),
+        gear(GearKind::Ratio, 32, 11),
+        toned(drum(QStringLiteral("hat"), QStringLiteral("30110201021")), {{QStringLiteral("level"), 1.2}}),
+        gear(GearKind::Strike, 5),
+        cam(CamKind::Lean, {-5, 4, -2, 6, -6, 2, 5}, 5, 7),
+        cam(CamKind::Lift, {12, 19, 15, 24, 17, 12, 22}, 5, 7),
+        toned(drum(QStringLiteral("pulse"), QStringLiteral("20120"), 12, 0.07), {{QStringLiteral("cutoff"), 3200}, {QStringLiteral("width"), 0.2}, {QStringLiteral("level"), 0.5}}),
+    });
+    d.sculpture(beat)->name = QStringLiteral("beat");
+    d.hear(d.sculpture(beat)->stack[7].id, d.sculpture(beat)->stack[4].id);
+    const PartId spare = add(d, 980, {
+        carved(QStringLiteral("(let ((answer (list 10 10 10 7 5 5 3 5 5 5 7 7 2 2 -2 -2)))\n  (when (= (mod clock 64) 48)\n    (handover answer (of 1) 16))\n  (when (= (mod clock 64) 31)\n    (rotate (of 2) 3))\n  (when (= (mod clock 128) 127)\n    (rotate (of 3) 1)))")),
+    });
+    d.sculpture(spare)->name = QStringLiteral("answer");
+    const PartId me = d.sculpture(spare)->stack[0].id;
+    d.hear(me, notes);
+    d.hear(me, d.sculpture(beat)->stack[9].id);
+    d.hear(me, d.sculpture(beat)->stack[12].id);
+    d.turnFace(0);                                                    // every drum, cam and gear seen front on
+    return d;
+}
+
 const QList<Example> &examples() {
     static const QList<Example> all = QList<Example>{
         {"first-turn", "First turn", firstTurn},
@@ -553,7 +619,7 @@ const QList<Example> &examples() {
         {"one-root", "One root", oneRoot},
         {"spare-steps", "Spare steps", spareSteps},
         {"changing-hands", "Changing hands", changingHands},
-    } + portedPieces();
+    } + portedPieces() + QList<Example>{{"small-hours", "Small hours", smallHours}};
     return all;
 }
 

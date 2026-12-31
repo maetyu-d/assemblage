@@ -383,7 +383,7 @@ What you change is written beside the drum. Changing the drum to another sound k
 
 ## The pieces
 
-**File, Open Example** has twenty-eight. After seventeen of turned parts come five that mix them with totems, and then the six that come with Totems.
+**File, Open Example** has twenty-nine. After seventeen of turned parts come five that mix them with totems, then the six that come with Totems, and last a longer piece with both kinds of part in every stack.
 
 - **First turn.** One drum, and parts to drop in.
 - **Phase.** Two arms play the same twelve notes. The right arm stands on a slip, so it creeps ahead by a note every four turns, sliding all the way. The two drums ride at different heights when they are on different notes. After 48 turns they are together again. Change the slip's numbers to go faster, or take it out to hear them in step.
@@ -431,6 +431,18 @@ These six are the pieces from Totems, totem for totem, with the same code:
 - **Arpeggios in phase.** Two totems play one figure and drift apart.
 
 They play the notes that they play in Totems, but for what `rand` throws, which each program throws for itself. A place on the floor is a place between the speakers here, so each stack off the middle stands on a lean cam that leans it back: take one out, or change its step, and that voice moves to the side it stands on. The belts carry the names that the first totem shares, and its clock.
+
+The last one was written for both kinds of part together:
+
+- **Small hours.** A slow, sad song over a fast break, at 86 beats a minute, and sixteen turns long before it comes round. Every drum, cam and gear in it is seen front on, as a circle.
+  - *Chords.* The totem at the bottom names the chord, which changes every two turns, and lifts everything on it. The bass and two pads above it are drums. The two upper notes of each chord are written, on the totem above the yoke, and so is the broken chord on the top one, which comes in for the second eight turns.
+  - *Tune.* A lift cam and two drums. The totem on top answers each note it hears a little later, at whatever note the cam has come to by then.
+  - *Beat.* A fast break against a slow song: the kick and the snare have sixty-four holes each and go round once in two turns. The small totem on the snare gives the backbeats a body. The tall totem cuts the break up. It plays bursts of snare by its list called `cut`, where 4 is slow, 1 is a buzz and 0 is none, and it turns that list round every turn. Its ring is on the kick, which it turns round by a bar every two turns. The hats are eleven steps long. Each one knocks the striker above, which moves a cam of seven notes and a drum of five holes one on, so the high notes never fall the same way twice. The beat is silent for the first two turns of every sixteen.
+  - *Answer.* It plays nothing. It holds the second half of the tune and hands it over to the cam every four turns, called a turn ahead, and it turns the hats and the seven notes round.
+
+  Try changing a step of the tune's cam, or a number in the list on the totem at the right, or a number in `cut` on the tall totem of the beat. Take the reach cam out of the beat and it never stops.
+
+![Small hours, with the second half of the tune on its way to the cam](img/small-hours.png)
 
 ![Acid, brought over from Totems](img/acid.png)
 
