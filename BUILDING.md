@@ -2,7 +2,7 @@
 
 The app was called Turnings until the end of 2026. Pieces saved then end in `.turnings`, and still open. The first time it opens, `carryOver` in `src/ui/window.cpp` moves the settings and unsaved pieces that were kept under the old name.
 
-Pieces end in `.totems`, as those of the first Totems do, but the two are not the same inside. `fromJson` refuses one without a list of sculptures, and Totems refuses one of these.
+`fromJson` in `src/core/model.cpp` refuses a `.totems` file with no list of sculptures in it. Opened as an empty floor, it would be written over at the next Save.
 
 Status on 2026-12-30: a first playable build. See [DESIGN.md](DESIGN.md) for what is and is not built.
 
@@ -40,11 +40,11 @@ On this Mac ctest is not on the PATH. It is in `~/.local/opt/cmake/CMake.app/Con
 
 | Path | Contents |
 |---|---|
-| `src/core` | Parts and sculptures as data, the mechanism, shape read as sound, the pieces. `totem.cpp` is the Totems language for totem parts: reading, checking, running, and laying out the carved face. `blocks.cpp` is moving pieces of it about |
+| `src/core` | Parts and sculptures as data, the mechanism, shape read as sound, the pieces. `totem.cpp` is the language written on totems: reading, checking, running, and laying out the carved face. `blocks.cpp` is moving pieces of it about |
 | `src/run` | The player: turns the floor and sends each pluck ahead of time |
-| `src/sc` | OSC, the scsynth connection and child process, the instrument registry. Taken from Totems |
+| `src/sc` | OSC, the scsynth connection and child process, the instrument registry |
 | `src/ui` | Drawing, the floor, the bench, the window. `view.cpp` is what is seen from near and far: names, words, belts in the ground, what sounds. `navigator.cpp` is the map and the zoom buttons, `transport.cpp` the tempo and the count of beats |
-| `synthdefs` | Source, manifests and compiled instruments, taken from Totems, and the recorder |
+| `synthdefs` | Source, manifests and compiled instruments, and the recorder |
 | `examples` | The twenty-nine pieces as files, written by `make_examples` |
 | `tests` | Mechanism, window and sound tests, and four tools |
 
@@ -66,7 +66,7 @@ draws the window to a picture with the floor turned that far. `shot out.png PIEC
 build/dev/tests/make_examples examples
 ~~~
 
-writes the pieces again after a change to `src/core/examples.cpp` or `src/core/ported.cpp`, which has the six from Totems.
+writes the pieces again after a change to `src/core/examples.cpp` or `src/core/ported.cpp`, which has the six in which totems play every note.
 
 ~~~sh
 build/dev/tests/frames clockwork 5
