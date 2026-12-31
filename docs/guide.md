@@ -1,4 +1,4 @@
-# Playing Turnings
+# Playing Totems II
 
 A turning is a stack of parts on a foot. The foot turns once every four beats, and each part is moved by whatever holds it up.
 
@@ -6,7 +6,7 @@ A turning is a stack of parts on a foot. The foot turns once every four beats, a
 
 ## The first minute
 
-1. Open Turnings. One drum stands on a foot, and three spare parts lie on the floor. The top bar shows `● scsynth 48 kHz` once sound is ready; it starts with the first Run.
+1. Open Totems II. One drum stands on a foot, and three spare parts lie on the floor. The top bar shows `● scsynth 48 kHz` once sound is ready; it starts with the first Run.
 2. Press **Space**. The drum turns, and each of its four pegs plucks the wire down its middle as it slides past.
 3. Drag the small gear marked 3 : 2 from the floor and let go when the blue bar appears under the drum. The drum now goes round three times for every two of the foot: six notes a turn. Nothing started again.
 4. Drag the cam with the red steps in above the gear. The drum rides up and down on its steps, and the notes go with it. Dashes mark how low and how high it goes; anything stacked above it sits still on the top line.
@@ -49,7 +49,7 @@ The sculptures stand on Totems' land, under its sky. The ground comes up to meet
 
 ### The white gallery
 
-Press **B**, or choose **View > Background > White Gallery** or the same from the menu on open floor, to show the sculptures in a white gallery instead, and **B** again to go back. Each foot stands on a white plinth, as high as the foot is, and what stands there throws its shadow on the wall behind it. The light follows the music here too: cool while it is quiet, bright as it grows, and warm and lower at its loudest, with the daylight from the windows crossing the wall. Turnings remembers which of the two you chose.
+Press **B**, or choose **View > Background > White Gallery** or the same from the menu on open floor, to show the sculptures in a white gallery instead, and **B** again to go back. Each foot stands on a white plinth, as high as the foot is, and what stands there throws its shadow on the wall behind it. The light follows the music here too: cool while it is quiet, bright as it grows, and warm and lower at its loudest, with the daylight from the windows crossing the wall. Totems II remembers which of the two you chose.
 
 ### Round parts
 
@@ -97,7 +97,7 @@ A cam with 1 : 4 beside it turns once for every four turns below it, so a cam of
 | Move a part | Drag it. Everything it holds up comes too |
 | Move one part alone | Shift-drag. The rest drops down |
 | Copy | Alt-drag, or Cmd+D |
-| Fold the rack away | Click the arrows at its top right, or press Shift+H. It leaves a strip down the side: click that to bring it back, or drop a part there to take it away. Turnings remembers which you chose |
+| Fold the rack away | Click the arrows at its top right, or press Shift+H. It leaves a strip down the side: click that to bring it back, or drop a part there to take it away. Totems II remembers which you chose |
 | Take a part away | Drag it back to the rack, or select it and press Backspace |
 | Plug a peg in | Click an empty hole |
 | Change a peg | Click it: longer, then shorter, then out. For any of twelve lengths, drag it on the bench |
@@ -173,7 +173,7 @@ While you carry a part, bars show where it can go, and the line at the bottom sa
 
 **Cmd+S** saves. A new piece is offered a place in Documents, or in the folder you last saved in. An example asks for a name of its own, so the original stays as it was, even when it was opened from its file.
 
-Every 15 seconds Turnings also keeps a copy of a piece that has changed since it was saved. If it stops short, it offers you that piece the next time it opens. If you close a piece without saving and wish you had not, look in **File, Open Unsaved Work**: the last ten are there. A piece you get back from there is not in a file until you save it. Each window keeps its own, so several can be open at once.
+Every 15 seconds Totems II also keeps a copy of a piece that has changed since it was saved. If it stops short, it offers you that piece the next time it opens. If you close a piece without saving and wish you had not, look in **File, Open Unsaved Work**: the last ten are there. A piece you get back from there is not in a file until you save it. Each window keeps its own, so several can be open at once.
 
 ### Recording
 
@@ -183,7 +183,7 @@ Press **Record**, or **Shift+Cmd+R**, to keep what you play as a sound file.
 - **While the floor turns** it begins at once.
 - **To end it** press the button again, and the floor goes on turning, or press Stop. The button counts the time.
 
-Each recording is a new WAV file, stereo and 24-bit, in the **Turnings** folder in your Music folder, named after the piece and the moment it began. **Sound, Show Recordings** opens the folder. The sound server writes the file from exactly what it plays, so what you do on the floor meanwhile cannot disturb it. Panic closes the file before it ends the sound. The silent simulation has nothing to record.
+Each recording is a new WAV file, stereo and 24-bit, in the **Totems II** folder in your Music folder, named after the piece and the moment it began. **Sound, Show Recordings** opens the folder. The sound server writes the file from exactly what it plays, so what you do on the floor meanwhile cannot disturb it. Panic closes the file before it ends the sound. The silent simulation has nothing to record.
 
 ### Near and far
 

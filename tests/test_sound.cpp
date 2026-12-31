@@ -163,7 +163,7 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(w->tape(), T::Off, 5000);
         QVERIFY(readWav(fourth));
         QVERIFY2(readWav(fourth)->seconds() > 1 && readWav(fourth)->start + readWav(fourth)->bytes <= QFileInfo(fourth).size(), qPrintable(QString::number(readWav(fourth)->seconds())));
-        // Turnings is closed in the middle of it.
+        // Totems II is closed in the middle of it.
         w->play();
         QTRY_VERIFY_WITH_TIMEOUT(w->running(), 20000);
         w->record();

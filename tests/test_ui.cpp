@@ -1991,6 +1991,33 @@ private Q_SLOTS:
         v.reset();
         QVERIFY(!windowIn(dir.path())->canvas->scene().gallery());
     }
+    // The app was called Turnings before, and kept its things under that name.
+    void bringsWhatWasKeptUnderTheOldName() {
+        QTemporaryDir dir;
+        const QString before = dir.path() + QStringLiteral("/Turnings/Turnings"), now = dir.path() + QStringLiteral("/Totems II/Totems II");
+        carryOver(now);
+        QVERIFY(!QFileInfo::exists(now));                       // there was nothing to bring
+        QVERIFY(QDir().mkpath(before));
+        auto v = windowIn(before);
+        QTest::keyClick(v->canvas, Qt::Key_H, Qt::ShiftModifier);
+        change(*v, 97);
+        v->autosave();
+        v.reset();
+        const auto were = Keeper(before + QStringLiteral("/unsaved")).others();
+        QCOMPARE(were.size(), 1);
+        carryOver(now);
+        QVERIFY(!QFileInfo::exists(dir.path() + QStringLiteral("/Turnings")));
+        const auto are = Keeper(now + QStringLiteral("/unsaved")).others();
+        QCOMPARE(are.size(), 1);
+        QCOMPARE(are[0].when, were[0].when);
+        QCOMPARE(are[0].closed, were[0].closed);
+        QVERIFY(windowIn(now)->canvas->folded());
+        // What is there under the new name is never written over.
+        QVERIFY(QDir().mkpath(before + QStringLiteral("/unsaved")));
+        carryOver(now);
+        QVERIFY(QFileInfo::exists(before + QStringLiteral("/unsaved")));
+        QVERIFY(windowIn(now)->canvas->folded());
+    }
     void keepsCopies() {
         QTemporaryDir dir;
         auto v = windowIn(dir.path());

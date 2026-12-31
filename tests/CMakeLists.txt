@@ -14,7 +14,7 @@ add_executable(render render.cpp)
 target_link_libraries(render PRIVATE turnings_core)
 target_compile_definitions(render PRIVATE DEFS_DIR="${PROJECT_SOURCE_DIR}/synthdefs/compiled")
 
-# Writes the pieces that come with Turnings: make_examples DIR
+# Writes the pieces that come with Totems II: make_examples DIR
 add_executable(make_examples make_examples.cpp)
 target_link_libraries(make_examples PRIVATE turnings_core)
 

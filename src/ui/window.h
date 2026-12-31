@@ -17,6 +17,7 @@ namespace turnings {
 // Where the compiled instruments and their manifests are, where copies of unsaved pieces are kept, and where recordings go. No copies are kept if that is empty.
 struct Paths { QString synthdefs, data = {}, recordings = {}; };
 Paths standardPaths();
+void carryOver(const QString &data);                 // what was kept while this was called Turnings, if there is nothing under the new name yet
 
 class Window final : public QMainWindow {
     Q_OBJECT
@@ -30,7 +31,7 @@ public:
     ServerConfig config;            // which scsynth, and which output; empty for the usual ones
     Player *player() { return player_.get(); }
     Server *server() { return server_.get(); }
-    void begin(const QString &file = {});           // opens it, or offers what was unsaved when Turnings last stopped short
+    void begin(const QString &file = {});           // opens it, or offers what was unsaved when Totems II last stopped short
     bool openFile(const QString &path);
     bool saveTo(const QString &path);
     QString suggested(bool as) const;               // the file that Save would ask about, or write to

@@ -1,6 +1,6 @@
-# Turnings: code as a kinetic sculpture
+# Totems II: code as a kinetic sculpture
 
-Turnings is a second answer to the question Totems asked. It keeps two things from Totems: you build by stacking parts and plugging parts in, and the sound is the same SuperCollider server playing the same instruments. Everything else is thought about differently.
+Totems II is a second answer to the question Totems asked. It keeps two things from Totems: you build by stacking parts and plugging parts in, and the sound is the same SuperCollider server playing the same instruments. Everything else is thought about differently.
 
 ![The piece Clockwork, with its brass drum selected](docs/img/clockwork.png)
 
@@ -10,7 +10,7 @@ A totem is an inscription. The program is a text, a nest of expressions, carved 
 
 A turning is a mechanism. Nothing is written on it. The program is the machine, and running it is the machine turning, so you watch the program run by watching the sculpture move.
 
-| | Totems | Turnings |
+| | Totems | Totems II |
 |---|---|---|
 | The sculpture is | a carved pole, read | a machine, run |
 | Code is | nested expressions | a train of parts |
@@ -194,7 +194,7 @@ What is not the same as in Totems:
 | Building | Blocks are dragged into slots, on totems that stand on poles | The same, between totems anywhere in the stacks. Taken off, a block is a loose totem, which can be stood on a stack as a part. Or the code is typed on the bench |
 | A block put on top of another | The one that was there is parked beside | They change places when both fit, and otherwise it is laid on the floor |
 
-Of the 38 totems in the six pieces that come with Totems, 31 can be put on a part as they are written. The other seven rewrite, or are rewritten, and need their lists given names first. With that done, all six come with Turnings, and they were played in both programs for up to 2,400 ticks: the same 32,461 notes at the same ticks, with every control the same and the place between the speakers within 0.025, but for values from `rand`, which each program draws for itself.
+Of the 38 totems in the six pieces that come with Totems, 31 can be put on a part as they are written. The other seven rewrite, or are rewritten, and need their lists given names first. With that done, all six come with Totems II, and they were played in both programs for up to 2,400 ticks: the same 32,461 notes at the same ticks, with every control the same and the place between the speakers within 0.025, but for values from `rand`, which each program draws for itself.
 
 Chance is still the same every time: `rand` gives the same numbers at the same tick, and each totem has a **throw** number for another run of them.
 
@@ -329,13 +329,13 @@ Hard here, easy in Totems:
 
 The same SuperCollider audio as Totems, not a likeness of it.
 
-- The files in `src/sc` are Totems' own: the OSC codec, the scsynth connection with its handshake, voice limits and overrun checks, the child-process supervisor, and the instrument registry. They were copied and given this project's namespace; the wire contract is unchanged. Turnings runs its own private scsynth over loopback TCP, creates group 100, voice group 101 and the master on bus 16, and sends each note as a timed `/s_new` in a bundle.
+- The files in `src/sc` are Totems' own: the OSC codec, the scsynth connection with its handshake, voice limits and overrun checks, the child-process supervisor, and the instrument registry. They were copied and given this project's namespace; the wire contract is unchanged. Totems II runs its own private scsynth over loopback TCP, creates group 100, voice group 101 and the master on bus 16, and sends each note as a timed `/s_new` in a bundle.
 - The instruments in `synthdefs` are Totems' compiled SynthDefs and manifests, byte for byte, with their source. An instrument made for one works in the other.
-- What is new is the player in `src/run`. Totems seals one tick at a time. Turnings has no ticks, so its player works out, a millisecond at a time and a little ahead of the clock, which pegs pass the front, and gives each its own exact time.
+- What is new is the player in `src/run`. Totems seals one tick at a time. Totems II has no ticks, so its player works out, a millisecond at a time and a little ahead of the clock, which pegs pass the front, and gives each its own exact time.
 
 ## What is built
 
-A desktop application in C++20 and Qt 6, like Totems: `build/dev/Turnings.app`.
+A desktop application in C++20 and Qt 6, like Totems: `build/dev/Totems II.app`.
 
 - All seven kinds of part, castings, all eleven gears and eight cams, yokes inside yokes up to twelve deep.
 - Totems as parts: the Totems language, with the words that rewrite, and with `lift`, `reach`, `shine` and `lean` added. Code is typed on the bench and carved as soon as it can be read; until then the totem goes on as it was, and what is wrong is said beside it. Numbers are dragged on the totem.

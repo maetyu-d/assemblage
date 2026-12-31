@@ -6,7 +6,7 @@
 // SIZE in the environment is the size of the window, as 1440x802.
 // FOLD in the environment folds the rack away.
 // GALLERY in the environment puts the white gallery behind.
-// PIECE is a .turnings file, or the key of one of the pieces that come with Turnings. turns is how far the floor has turned.
+// PIECE is a .turnings file, or the key of one of the pieces that come with Totems II. turns is how far the floor has turned.
 #include "ui/window.h"
 #include <QApplication>
 #include <QMenu>

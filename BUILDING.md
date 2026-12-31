@@ -1,4 +1,6 @@
-# Building Turnings
+# Building Totems II
+
+The app was called Turnings until the end of 2026. Its files still end in `.turnings`, so that every piece saved before opens, and the code keeps the old name inside: the `turnings` namespace and libraries, the `TURNINGS_` settings and the recorder `turnings_record_v1`. The first time it opens, `carryOver` in `src/ui/window.cpp` moves the settings and unsaved pieces that were kept under the old name.
 
 Status on 2026-12-30: a first playable build. See [DESIGN.md](DESIGN.md) for what is and is not built.
 
@@ -21,7 +23,7 @@ The compiled SynthDefs are included, so building does not need sclang.
 ~~~
 
 ~~~sh
-open build/dev/Turnings.app
+open "build/dev/Totems II.app"
 ~~~
 
 The sound tests boot a real scsynth. `TURNINGS_TEST_DEVICE` names the output they use, for example `"BlackHole 2ch"`, which keeps them silent. Unset, they play quietly through the default output.

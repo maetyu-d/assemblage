@@ -34,12 +34,19 @@ static QSettings settings(const Paths &p) { return QSettings(p.data + QStringLit
 
 Paths standardPaths() {
     const QDir app(QCoreApplication::applicationDirPath());
-    const QString data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), music = QStandardPaths::writableLocation(QStandardPaths::MusicLocation) + QStringLiteral("/Turnings");
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), music = QStandardPaths::writableLocation(QStandardPaths::MusicLocation) + QStringLiteral("/Totems II");
 #ifdef Q_OS_MACOS
     return {app.absoluteFilePath(QStringLiteral("../Resources/synthdefs")), data, music};
 #else
     return {app.absoluteFilePath(QStringLiteral("synthdefs")), data, music};
 #endif
+}
+
+void carryOver(const QString &data) {
+    const QString before = QDir::cleanPath(data + QStringLiteral("/../../Turnings/Turnings"));
+    if (QFileInfo::exists(data) || !QFileInfo::exists(before)) return;
+    QDir().mkpath(QFileInfo(data).path());
+    if (QDir().rename(before, data)) QDir().rmdir(QFileInfo(before).path());       // goes only if that has emptied it
 }
 
 Window::Window(const Paths &paths, QWidget *parent) : QMainWindow(parent), paths_(paths), keeper_(paths.data.isEmpty() ? QString() : paths.data + QStringLiteral("/unsaved")) {
@@ -246,7 +253,7 @@ void Window::buildMenus() {
     });
     file->addAction(QStringLiteral("&Open…"), QKeySequence::Open, this, [this] {
         if (!mayDiscard()) return;
-        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Open"), QFileInfo(suggested(false)).absolutePath(), QStringLiteral("Turnings (*.turnings)"));
+        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Open"), QFileInfo(suggested(false)).absolutePath(), QStringLiteral("Totems II (*.turnings)"));
         if (!f.isEmpty()) openFile(f);
     });
     QMenu *ex = file->addMenu(QStringLiteral("Open &Example"));
@@ -351,7 +358,7 @@ void Window::buildMenus() {
 }
 
 void Window::retitle() {
-    setWindowTitle(QStringLiteral("%1%2 · Turnings").arg(title_, canvas->modified() ? QStringLiteral(" (changed)") : QString()));
+    setWindowTitle(QStringLiteral("%1%2 · Totems II").arg(title_, canvas->modified() ? QStringLiteral(" (changed)") : QString()));
 }
 
 void Window::showStatus() {
@@ -634,11 +641,11 @@ void Window::begin(const QString &file) {
     const bool opened = !file.isEmpty() && openFile(file);
     if (lost.isEmpty()) return;
     if (opened) {                                       // that was asked for, so this only says where the other is
-        said_->setText(QStringLiteral("Turnings stopped short last time. What was not saved is in File, Open Unsaved Work"));
+        said_->setText(QStringLiteral("Totems II stopped short last time. What was not saved is in File, Open Unsaved Work"));
         return;
     }
-    QMessageBox box(QMessageBox::Question, QStringLiteral("Turnings"), QStringLiteral("Open the piece that was not saved?"), QMessageBox::NoButton, this);
-    box.setInformativeText(QStringLiteral("Turnings stopped short last time. It has %1 as it was %2.%3 If not now, it stays in File, Open Unsaved Work.")
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Totems II"), QStringLiteral("Open the piece that was not saved?"), QMessageBox::NoButton, this);
+    box.setInformativeText(QStringLiteral("Totems II stopped short last time. It has %1 as it was %2.%3 If not now, it stays in File, Open Unsaved Work.")
         .arg(lost[0].title, whenOf(lost[0].when), lost.size() > 1 ? QStringLiteral(" There are %1 more.").arg(lost.size() - 1) : QString()));
     QPushButton *yes = box.addButton(QStringLiteral("Open It"), QMessageBox::AcceptRole);
     box.addButton(QStringLiteral("Not Now"), QMessageBox::RejectRole);
@@ -651,7 +658,7 @@ void Window::begin(const QString &file) {
 bool Window::save(bool as) {
     QString path = path_;
     if (as || path.isEmpty()) {
-        QFileDialog ask(this, QStringLiteral("Save"), QFileInfo(suggested(as)).absolutePath(), QStringLiteral("Turnings (*.turnings)"));
+        QFileDialog ask(this, QStringLiteral("Save"), QFileInfo(suggested(as)).absolutePath(), QStringLiteral("Totems II (*.turnings)"));
         ask.setAcceptMode(QFileDialog::AcceptSave);
         ask.setDefaultSuffix(QStringLiteral("turnings"));       // put on before it looks whether there is such a file already
         ask.selectFile(QFileInfo(suggested(as)).fileName());
@@ -663,7 +670,7 @@ bool Window::save(bool as) {
 
 bool Window::mayDiscard() {
     if (!canvas->modified()) return true;
-    QMessageBox box(QMessageBox::Question, QStringLiteral("Turnings"), QStringLiteral("Save the changes to %1 first?").arg(title_), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Totems II"), QStringLiteral("Save the changes to %1 first?").arg(title_), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
     if (keeper_.on()) box.setInformativeText(QStringLiteral("If you do not, a copy stays for a while in File, Open Unsaved Work."));
     box.setDefaultButton(QMessageBox::Save);
     const int answer = box.exec();

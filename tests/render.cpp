@@ -1,5 +1,5 @@
 // Plays a piece offline through scsynth, with the same notes and the same encoding as the live player, and measures the result.
-// render PIECE TURNS OUT.wav      PIECE is a .turnings file or the key of one of the pieces that come with Turnings
+// render PIECE TURNS OUT.wav      PIECE is a .turnings file or the key of one of the pieces that come with Totems II
 #include "core/examples.h"
 #include "run/player.h"
 #include "sc/server.h"

@@ -1,4 +1,4 @@
-// The pieces that come with Turnings, built here rather than drawn by hand.
+// The pieces that come with Totems II, built here rather than drawn by hand.
 #pragma once
 #include "core/model.h"
 

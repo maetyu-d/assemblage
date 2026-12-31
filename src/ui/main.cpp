@@ -21,10 +21,12 @@ static void leaveCleanly() {}
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
-    QApplication::setOrganizationName(QStringLiteral("Turnings"));
-    QApplication::setApplicationName(QStringLiteral("Turnings"));
+    QApplication::setOrganizationName(QStringLiteral("Totems II"));
+    QApplication::setApplicationName(QStringLiteral("Totems II"));
     QApplication::setApplicationVersion(QStringLiteral(TURNINGS_VERSION));
-    turnings::Window w(turnings::standardPaths());
+    const turnings::Paths paths = turnings::standardPaths();
+    turnings::carryOver(paths.data);
+    turnings::Window w(paths);
     w.showMaximized();                                      // it fills the screen, beside the Dock and the menu bar
     leaveCleanly();
     const QStringList args = QApplication::arguments();

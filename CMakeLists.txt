@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Turnings VERSION 0.1.0 LANGUAGES CXX)
+project(TotemsII VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -38,23 +38,24 @@ if(TURNINGS_GUI)
 add_library(turnings_ui STATIC src/ui/solid.cpp src/ui/scene.cpp src/ui/canvas.cpp src/ui/view.cpp src/ui/blocks.cpp src/ui/actions.cpp src/ui/keys.cpp src/ui/navigator.cpp src/ui/transport.cpp src/ui/chooser.cpp src/ui/bench.cpp src/ui/keep.cpp src/ui/window.cpp)
 target_link_libraries(turnings_ui PUBLIC turnings_core Qt6::Widgets)
 
-add_executable(Turnings MACOSX_BUNDLE WIN32 src/ui/main.cpp)
-target_link_libraries(Turnings PRIVATE turnings_ui)
-target_compile_definitions(Turnings PRIVATE TURNINGS_VERSION="${PROJECT_VERSION}")
-set_target_properties(Turnings PROPERTIES
-  MACOSX_BUNDLE_GUI_IDENTIFIER org.turnings.Turnings
-  MACOSX_BUNDLE_BUNDLE_NAME Turnings
+add_executable(TotemsII MACOSX_BUNDLE WIN32 src/ui/main.cpp)
+target_link_libraries(TotemsII PRIVATE turnings_ui)
+target_compile_definitions(TotemsII PRIVATE TURNINGS_VERSION="${PROJECT_VERSION}")
+set_target_properties(TotemsII PROPERTIES
+  OUTPUT_NAME "Totems II"
+  MACOSX_BUNDLE_GUI_IDENTIFIER org.totems.TotemsII
+  MACOSX_BUNDLE_BUNDLE_NAME "Totems II"
   MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
   MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})
 if(APPLE)
-  set(TURNINGS_RESOURCE_DIR $<TARGET_FILE_DIR:Turnings>/../Resources)
+  set(TURNINGS_RESOURCE_DIR $<TARGET_FILE_DIR:TotemsII>/../Resources)
 else()
-  set(TURNINGS_RESOURCE_DIR $<TARGET_FILE_DIR:Turnings>)
+  set(TURNINGS_RESOURCE_DIR $<TARGET_FILE_DIR:TotemsII>)
 endif()
 add_custom_target(stage_resources ALL
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/synthdefs/compiled ${TURNINGS_RESOURCE_DIR}/synthdefs
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/examples ${TURNINGS_RESOURCE_DIR}/examples VERBATIM)
-add_dependencies(stage_resources Turnings)
+add_dependencies(stage_resources TotemsII)
 endif()
 
 # Rebuilding the instruments needs sclang. The compiled files are included, so building the app does not.

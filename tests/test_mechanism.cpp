@@ -1646,7 +1646,7 @@ private Q_SLOTS:
         QCOMPARE(put(*carve(QString()), {-1, 0, 0}, QStringLiteral("(play kick)")), QStringLiteral("(play kick)"));
         QCOMPARE(put(*carve(QStringLiteral("(do)")), {-1, find(*carve(QStringLiteral("(do)")), "(do)"), 0}, QStringLiteral("(play kick)")), QStringLiteral("(do (play kick))"));
         QCOMPARE(nodeAtPath(*c, pathOf(*c, hat)), hat);
-        // Moves of the blocks of every totem that comes with Turnings: whatever can be read afterwards has lost nothing and gained nothing.
+        // Moves of the blocks of every totem that comes with Totems II: whatever can be read afterwards has lost nothing and gained nothing.
         const auto words = [](const Carved &c) {
             QStringList out;
             for (int i = 1; i < int(c.nodes.size()); ++i) if (const Node &n = c.nodes[size_t(i)]; n.parent >= 0 && n.tag != Tag::Hole && !n.value.isEmpty()) out << n.value;
