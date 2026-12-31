@@ -41,11 +41,11 @@ Everything is drawn flat. A part's rim is rolled out across its width, so as it 
 | An orange frame with a letter on purple | A **casting**. Every frame with that letter holds the same parts, and they change together |
 | A block with a step, on the ground | The **foot**. It is made of whatever its first drum is, or marble if it has none. The triangle on it means it turns; an open square means the brake is on |
 
-The colours are the ones Totems uses for the same jobs. Teal is rhythm: gears. Green lets things through or does not: clutches, climbs and gates. Pink is chance: chance cams, dice, and the edge of any cam that picks its steps. Navy is a list, read out step by step: the other cams. On a cam, red steps are whole numbers, which here are steps of pitch, and light blue steps are decimals. Yellow is a control of an instrument: tone cams. Orange is structure: yokes, landings and castings. Purple is a name, and olive is what one thing has from another: belts, and strikers.
+A colour says what a part is for, and means the same in a totem's code. Teal is rhythm: gears. Green lets things through or does not: clutches, climbs and gates. Pink is chance: chance cams, dice, and the edge of any cam that picks its steps. Navy is a list, read out step by step: the other cams. On a cam, red steps are whole numbers, which here are steps of pitch, and light blue steps are decimals. Yellow is a control of an instrument: tone cams. Orange is structure: yokes, landings and castings. Purple is a name, and olive is what one thing has from another: belts, and strikers.
 
 ### Sky and land
 
-The sculptures stand on Totems' land, under its sky. The ground comes up to meet each foot, and what stands there throws its shadow on it, flat. The hour goes with how loud the music is: dawn when it is quiet or stopped, then day, dusk, and night at its loudest. The sun crosses the sky as that changes, and the moon comes up as it sets. It keeps time with the tempo, and never takes less than twenty turns to go from dawn to night. When you stop, it goes back to dawn.
+The sculptures stand on land, under a sky. The ground comes up to meet each foot, and what stands there throws its shadow on it, flat. The hour goes with how loud the music is: dawn when it is quiet or stopped, then day, dusk, and night at its loudest. The sun crosses the sky as that changes, and the moon comes up as it sets. It keeps time with the tempo, and never takes less than twenty turns to go from dawn to night. When you stop, it goes back to dawn.
 
 ### The white gallery
 
@@ -59,7 +59,7 @@ On a circle, now is at the top: the wire comes down from there to the middle. On
 
 ![Wheels, with the round lift selected](img/wheels.png)
 
-A drum's shape is its sound: wider is lower, taller rings longer, and a longer peg is louder. Its material is its instrument, the same as in Totems.
+A drum's shape is its sound: wider is lower, taller rings longer, and a longer peg is louder. Its material is its instrument.
 
 | Material | Sound | Material | Sound |
 |---|---|---|---|
@@ -128,7 +128,7 @@ A cam with 1 : 4 beside it turns once for every four turns below it, so a cam of
 
 ### The right button and the keys
 
-As in Totems, the floor can be worked without the rack. **Right-click open floor** and choose **New Totem…**, and a list opens: the totems on the rack, a sound on every beat, or any block by itself. Type to find one, or write what the totem is to say. It stands on a foot of its own, so it plays at once. It stands on the land at the place you clicked, or beside whatever is there already. **New Part…** does the same with drums, cams, gears and the rest.
+The floor can be worked without the rack. **Right-click open floor** and choose **New Totem…**, and a list opens: the totems on the rack, a sound on every beat, or any block by itself. Type to find one, or write what the totem is to say. It stands on a foot of its own, so it plays at once. It stands on the land at the place you clicked, or beside whatever is there already. **New Part…** does the same with drums, cams, gears and the rest.
 
 ![The list for a new totem](img/new-totem.png)
 
@@ -173,7 +173,7 @@ While you carry a part, bars show where it can go, and the line at the bottom sa
 
 **Cmd+S** saves. A new piece is offered a place in Documents, or in the folder you last saved in. An example asks for a name of its own, so the original stays as it was, even when it was opened from its file.
 
-Pieces are `.totems` files. The first Totems gives its own the same ending, but they are not the same inside, so neither app opens the other's. Older pieces that end in `.turnings` open as they did.
+Pieces are `.totems` files.
 
 Every 15 seconds Totems II also keeps a copy of a piece that has changed since it was saved. If it stops short, it offers you that piece the next time it opens. If you close a piece without saving and wish you had not, look in **File, Open Unsaved Work**: the last ten are there. A piece you get back from there is not in a file until you save it. Each window keeps its own, so several can be open at once.
 
@@ -356,7 +356,7 @@ A totem is code, carved on a block. Here it is a part like any other. Drag **bea
 - You can change anything while it is being rewritten. You start from what you see.
 - A dashed outline over a totem is room for a longer list that may come to it. Nothing above moves when it does.
 
-The words are those of Totems: `when if do let lambda call`, `+ - * / pow mod zmod`, `= < > and or not`, `list len at cycle map rand`, `play`, and `clock beat time bpm tpb`. `:amp` is as loud as written, so a totem's notes are quieter than a drum's until you raise it.
+The words that work out what to play, and when, are `when if do let lambda call`, `+ - * / pow mod zmod`, `= < > and or not`, `list len at cycle map rand`, `play`, and `clock beat time bpm tpb`. `:amp` is as loud as written, so a totem's notes are quieter than a drum's until you raise it.
 
 ### Castings
 
@@ -385,7 +385,7 @@ What you change is written beside the drum. Changing the drum to another sound k
 
 ## The pieces
 
-**File, Open Example** has twenty-nine. After seventeen of turned parts come five that mix them with totems, then the six that come with Totems, and last a longer piece with both kinds of part in every stack.
+**File, Open Example** has twenty-nine. After seventeen of turned parts come five that mix them with totems, then six in which totems play every note, and last a longer piece with both kinds of part in every stack.
 
 - **First turn.** One drum, and parts to drop in.
 - **Phase.** Two arms play the same twelve notes. The right arm stands on a slip, so it creeps ahead by a note every four turns, sliding all the way. The two drums ride at different heights when they are on different notes. After 48 turns they are together again. Change the slip's numbers to go faster, or take it out to hear them in step.
@@ -425,14 +425,14 @@ What you change is written beside the drum. Changing the drum to another sound k
 - **Spare steps.** The totem holds a second set of steps for the lift cam. Every two turns the cam and the totem trade. While a set waits on the totem it is turned round by one each turn, so it comes back changed.
 - **Changing hands.** The totem at the right plays nothing. It hands the bass line and the tune over to each other, called four beats ahead, turns the hat's pegs round, and wakes the clap for the end of every eight turns.
 
-These six are the pieces from Totems, totem for totem, with the same code:
+In these six, totems play every note:
 
 - **First gesture**, **Computed controls** and **Rotating list.** The three small ones to learn from, with their spare blocks lying at the right to be dragged in.
 - **Acid.** Ten totems at 130 beats a minute, with a build, a drop, and lists handed over between the totem at the left and the bass.
 - **Electropop.** A song for twelve totems, 72 turns long before it comes round.
 - **Arpeggios in phase.** Two totems play one figure and drift apart.
 
-They play the notes that they play in Totems, but for what `rand` throws, which each program throws for itself. A place on the floor is a place between the speakers here, so each stack off the middle stands on a lean cam that leans it back: take one out, or change its step, and that voice moves to the side it stands on. The belts carry the names that the first totem shares, and its clock.
+A place on the floor is a place between the speakers, so each stack off the middle stands on a lean cam that leans it back: take one out, or change its step, and that voice moves to the side it stands on. The belts carry the names that the first totem shares, and its clock.
 
 The last one was written for both kinds of part together:
 
@@ -446,7 +446,7 @@ The last one was written for both kinds of part together:
 
 ![Small hours, with the second half of the tune on its way to the cam](img/small-hours.png)
 
-![Acid, brought over from Totems](img/acid.png)
+![Acid, with lists handed over as it plays](img/acid.png)
 
 ![Changing hands, with a handover on its way](img/changing-hands.png)
 
