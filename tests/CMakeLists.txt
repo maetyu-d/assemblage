@@ -29,6 +29,13 @@ if(TARGET turnings_ui)
   target_compile_definitions(shot PRIVATE DEFS_DIR="${PROJECT_SOURCE_DIR}/synthdefs/compiled")
 endif()
 if(TARGET turnings_ui)
+  # Measures what lies behind the sculptures by itself: backdrop PIECE [DIR]. By a clock that only macOS has
+  if(APPLE)
+    add_executable(backdrop backdrop.cpp)
+    target_link_libraries(backdrop PRIVATE turnings_ui Qt6::Test)
+    target_compile_definitions(backdrop PRIVATE DEFS_DIR="${PROJECT_SOURCE_DIR}/synthdefs/compiled")
+  endif()
+
   # Measures how often the window draws while a piece runs: frames PIECE [seconds]
   add_executable(frames frames.cpp)
   target_link_libraries(frames PRIVATE turnings_ui Qt6::Test)

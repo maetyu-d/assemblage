@@ -70,6 +70,12 @@ build/dev/tests/frames clockwork 5
 
 opens the window for five seconds, runs the piece silently and prints how often it was drawn, how even the gaps were and what each drawing cost.
 
+~~~sh
+QT_QPA_PLATFORM=offscreen build/dev/tests/backdrop clockwork
+~~~
+
+measures what lies behind the parts by itself, on the land and in the gallery (macOS only). With a folder after the piece, it leaves pictures there to compare with those of another build.
+
 ## How it runs
 
 The window keeps the document and its history. Every edit publishes a whole new copy to the player thread, which is the only thing that talks to scsynth. A part's position is a plain function of how far the floor has turned, so a new copy takes over mid-turn without anything starting again. The player looks 80 ms ahead, a millisecond at a time, finds every peg that passes the front in that millisecond, and sends each as its own timed bundle. The drawing asks the same clock where the floor is now. While anything moves, each refresh of the display asks for the next, so it draws at whatever rate the display runs, 60 or 120 times a second, and the moments it draws are spaced as evenly as the refreshes.

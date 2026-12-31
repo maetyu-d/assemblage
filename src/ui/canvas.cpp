@@ -13,7 +13,7 @@
 namespace turnings {
 
 static constexpr qint64 kMs = 1000000;
-static constexpr double kFlashMs = 190, kTwangMs = 340;
+static constexpr double kFlashMs = 190, kStruckMs = 300;       // how long a peg shines, and how long anything at all shows that it sounded
 
 static StackRef refOf(quint64 key) { return {PartId(key >> 2), int(key & 3)}; }
 
@@ -1138,7 +1138,7 @@ void Canvas::takeCues(qint64 now) {
         scene_.heard(it->amp);
         it = pending_.erase(it);
     }
-    anims_.removeIf([now](auto it) { return now - it.value().struck > qint64(kTwangMs + 60) * kMs; });
+    anims_.removeIf([now](auto it) { return now - it.value().struck > qint64(kStruckMs) * kMs; });
 }
 
 // ---- The land they stand on
@@ -1622,28 +1622,12 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
             p.setBrush(paint::steel);
             p.drawEllipse(top, 3.2, 3.2);
             if (std::fabs(top.y() + 10 - base.y()) < 0.5) continue;               // nothing on this stack yet
-            // The wire down the front. A peg plucks it as it passes, and it shows.
-            struct Bump { double y, amp; };
-            QVarLengthArray<Bump, 8> bumps;
-            for (const Placed &pl : e.st.parts) {
-                if (axle(stackKey(pl.in)) != it.key() || pl.part->kind != Kind::Drum) continue;
-                const auto a = anims_.constFind(pl.part->id);
-                if (a == anims_.constEnd()) continue;
-                const double t = double(now - a->struck) / 1e9;
-                if (t < 0 || t > kTwangMs / 1000) continue;
-                bumps.append({holeOf(pl, e.origin, 0).y(), 5.5 * a->strength * std::exp(-t / 0.09) * std::cos(2 * std::numbers::pi * 24 * t)});
-            }
+            // The wire down the front, which is where now is. It is straight, and nothing moves it: a peg shines as it passes, and that is enough.
             // On a round part it comes down to the middle only, so that it is plain which way up now is.
             QPainterPath wire;
             const auto run = [&](double from, double to) {
                 if (to <= from) return;
                 wire.moveTo(top.x(), from);
-                if (!bumps.isEmpty())
-                    for (double y = from + 3; y < to; y += 3) {
-                        double x = top.x();
-                        for (const Bump &b : bumps) x += b.amp * std::exp(-std::pow((y - b.y) / 15, 2));
-                        wire.lineTo(x, y);
-                    }
                 wire.lineTo(top.x(), to);
             };
             double from = top.y();

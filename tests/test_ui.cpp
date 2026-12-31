@@ -790,6 +790,45 @@ private Q_SLOTS:
         QTest::keyClick(c, Qt::Key_H, Qt::ShiftModifier);
         QVERIFY(!c->folded());
     }
+    // What lies behind keeps some of its work from one frame to the next. What it has been through must never show, nor any place where nothing is painted.
+    void whatLiesBehindIsAlwaysWhole() {
+        w->openExample(QStringLiteral("arpeggios-in-phase"));
+        c->fit();
+        struct Moment { double hour, zoom; QPointF pan; QSize size; bool gallery; double at; };
+        const QPointF pan = c->onScreen({});
+        const double zoom = c->zoom();
+        const QList<Moment> moments = {{0, zoom, pan, {900, 600}, false, 0.4}, {0.3, zoom, pan, {900, 600}, false, 0.55}, {0.3, zoom, pan, {900, 600}, true, 0.55}, {0.3, zoom, pan, {900, 600}, true, 0.8},
+            {0.3, zoom, pan + QPointF(31, -14), {900, 600}, true, 0.8}, {0.62, zoom, pan + QPointF(31, -14), {900, 600}, true, 0.8}, {0.62, zoom * 1.7, pan, {900, 600}, false, 0.8},
+            {0.62, zoom * 1.7, pan, {700, 640}, true, 0.8}, {0.9, zoom * 0.4, pan + QPointF(200, 90), {700, 640}, true, 0.1}, {0.95, zoom * 0.4, pan + QPointF(200, 90), {700, 640}, false, 0.1},
+            {1, zoom * 0.4, pan + QPointF(200, -900), {700, 640}, true, 0.1}, {0.1, zoom, pan + QPointF(0, 900), {900, 600}, true, 0.1}, {0.2, zoom, pan, {900, 600}, false, 0.4}, {0, zoom, pan, {900, 600}, true, 0.4}};
+        for (const double dpr : {1.0, 1.25, 1.5, 2.0}) {
+            Scene kept;
+            for (const Moment &m : moments) {
+                c->holdAt(m.at);
+                c->setGallery(m.gallery);
+                const std::vector<Shade> shades = c->shades();
+                const auto painted = [&](Scene &s) {
+                    s.setGallery(m.gallery);
+                    s.setHour(m.hour);
+                    QImage image((QSizeF(m.size) * dpr).toSize(), QImage::Format_ARGB32_Premultiplied);
+                    image.fill(Qt::magenta);
+                    image.setDevicePixelRatio(dpr);
+                    QPainter p(&image);
+                    s.paint(p, {QRect(100, 0, m.size.width() - 100, m.size.height()), double(m.size.height()), m.zoom, m.pan, dpr}, c->ground(), shades);
+                    p.end();
+                    return image;
+                };
+                Scene fresh;
+                const QImage want = painted(fresh), once = painted(kept), again = painted(kept);
+                QVERIFY2(once == want && again == want, qPrintable(QStringLiteral("at %1, %2").arg(m.hour).arg(dpr)));
+                int bare = 0;
+                for (int y = 0; y < want.height(); ++y)
+                    for (int x = int(std::ceil(100 * dpr)); x < want.width(); ++x) bare += want.pixel(x, y) == QColor(Qt::magenta).rgb();
+                QVERIFY2(!bare, qPrintable(QStringLiteral("%1 bare at %2, %3").arg(bare).arg(m.hour).arg(dpr)));
+            }
+        }
+    }
+
     void theGallery() {
         Canvas *c = w->canvas;
         w->openExample(QStringLiteral("clockwork"));

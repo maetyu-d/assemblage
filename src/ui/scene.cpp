@@ -12,20 +12,20 @@ static QColor mix(const QColor &a, const QColor &b, double t) {
 }
 
 Light lightAt(double hour) {
-    struct Hour { double at; QColor top, low, far, near, turf, bed; double dark; };
+    struct Hour { double at; QColor sky, mesa, turf, bed; double dark; };
     static const Hour hours[] = {
-        {0.00, {44, 48, 78}, {196, 124, 98}, {104, 80, 94}, {70, 58, 70}, {146, 114, 78}, {92, 66, 50}, 0.42},
-        {0.35, {58, 98, 134}, {126, 156, 168}, {88, 116, 132}, {66, 88, 92}, {126, 134, 82}, {100, 76, 54}, 0.36},
-        {0.70, {60, 44, 84}, {198, 92, 62}, {98, 56, 76}, {64, 40, 54}, {128, 84, 58}, {82, 52, 42}, 0.45},
-        {1.00, {8, 10, 24}, {24, 32, 58}, {16, 21, 38}, {11, 14, 25}, {46, 54, 62}, {32, 30, 36}, 0.5},
+        {0.00, {98, 78, 102}, {76, 61, 82}, {146, 114, 78}, {84, 61, 49}, 0.36},
+        {0.35, {92, 130, 152}, {72, 105, 124}, {126, 134, 82}, {98, 75, 55}, 0.32},
+        {0.70, {112, 62, 74}, {82, 46, 62}, {136, 88, 60}, {78, 50, 42}, 0.4},
+        {1.00, {18, 24, 46}, {11, 15, 31}, {46, 54, 62}, {32, 30, 36}, 0.46},
     };
     const double h = std::clamp(hour, 0.0, 1.0);
     int i = 0;
     while (i < 2 && h > hours[i + 1].at) ++i;
     const Hour &a = hours[i], &b = hours[i + 1];
     const double t = std::clamp((h - a.at) / (b.at - a.at), 0.0, 1.0);
-    return {mix(a.top, b.top, t), mix(a.low, b.low, t), mix(a.far, b.far, t), mix(a.near, b.near, t), mix(a.turf, b.turf, t), mix(a.bed, b.bed, t),
-            a.dark + (b.dark - a.dark) * t, std::clamp((h - 0.72) / 0.28, 0.0, 1.0)};
+    const QColor sky = mix(a.sky, b.sky, t), mesa = mix(a.mesa, b.mesa, t);
+    return {sky, sky, mesa, mesa, mix(a.turf, b.turf, t), mix(a.bed, b.bed, t), a.dark + (b.dark - a.dark) * t, std::clamp((h - 0.72) / 0.28, 0.0, 1.0)};
 }
 
 // Always light enough for dark lines to read on it. It warms and dims a little as the music grows.
@@ -116,135 +116,140 @@ std::vector<Ground> groundUnder(std::vector<Base> all, double otherwise) {
 
 // ---- Drawing it
 
+// The wall grows paler downwards, by so little that many rows together are of one colour. The daylight on it is kept as one opaque picture, with the wall behind
+// it. Both stay as they are until the hour moves, or the window changes.
+void Scene::lightWall(const View &v, const Light &k) {
+    const QRect on = v.on;
+    const double s = v.dpr, h = on.height();
+    const bool afresh = rows_.empty() || on != litOn_ || s != litDpr_ || k.top != litTop_ || k.low != litLow_;
+    if (afresh) {
+        litOn_ = on;
+        litDpr_ = s;
+        litTop_ = k.top;
+        litLow_ = k.low;
+        QImage one(1, std::max(1, int(std::ceil(h * s))), QImage::Format_RGB32);
+        QPainter q(&one);
+        QLinearGradient g(0, 0, 0, h * s * 0.9);
+        g.setColorAt(0, k.top);
+        g.setColorAt(1, k.low);
+        q.fillRect(one.rect(), g);
+        q.end();
+        rows_.clear();
+        for (int y = 0; y < one.height(); ++y) {
+            const QColor c = one.pixelColor(0, y);
+            if (rows_.empty() || rows_.back().colour != c) rows_.push_back({y, y, c});
+            rows_.back().to = y + 1;
+        }
+    }
+    const double pane = on.width() * along(hour_, {0.10, 0.30, 0.62, 0.80}), lean = along(hour_, {120, 40, -110, -60});
+    if (!afresh && std::fabs(pane - pane_) * s < 0.5 && std::fabs(lean - lean_) * s < 0.5) return;
+    pane_ = pane;
+    lean_ = lean;
+    daylightAt_ = QRectF(on.left() + pane + std::min(0.0, lean), on.top() + h * 0.1, 2 * 92 + 74 + std::fabs(lean), h * 0.42).toAlignedRect().adjusted(-1, -1, 1, 1) & on;
+    if (daylightAt_.isEmpty()) { daylight_ = {}; return; }
+    const QSize size = (QSizeF(daylightAt_.size()) * s).toSize();
+    if (daylight_.size() != size) daylight_ = QImage(size, QImage::Format_RGB32);
+    const double x0 = daylightAt_.left() * s, top = (on.top() + h * 0.1) * s, low = (on.top() + h * 0.52) * s;
+    const int w = size.width(), down = int(std::lround((daylightAt_.top() - on.top()) * s)), from = int(std::lround(daylightAt_.top() * s));
+    size_t row = 0;
+    for (int y = 0; y < size.height(); ++y) {
+        while (row + 1 < rows_.size() && rows_[row].to <= y + down) ++row;
+        const QColor c = rows_[row].colour;
+        QRgb *line = reinterpret_cast<QRgb *>(daylight_.scanLine(y));
+        std::fill(line, line + w, c.rgb());
+        const double a = std::max(top, double(y + from)), b = std::min(low, double(y + from + 1));
+        if (b <= a) continue;
+        const auto light = [&](double much) { const QColor l = mix(c, Qt::white, 92 / 255.0 * much); return l.rgb(); };
+        const QRgb whole = light(b - a);
+        const double off = lean_ * s * ((a + b) / 2 - top) / (low - top);              // it leans by less than a pixel in a row
+        for (int i = 0; i < 3; ++i) {
+            const double l = std::clamp((on.left() + pane_ + i * 92) * s + off - x0, 0.0, double(w)), r = std::clamp((on.left() + pane_ + i * 92 + 74) * s + off - x0, 0.0, double(w));
+            const int first = int(std::ceil(l)), last = int(std::floor(r));
+            if (last <= first) continue;
+            std::fill(line + first, line + last, whole);
+            if (first > 0 && first > l) line[first - 1] = light((b - a) * (first - l));
+            if (last < w && r > last) line[last] = light((b - a) * (r - last));
+        }
+    }
+}
+
+// One range of mesas, each a block with a shoulder. It is far off, so it follows the view only a little.
+static QRegion mesas(const Scene::View &v, int foot, int horizon) {
+    const QRect on = v.on, sky(on.left(), on.top(), on.width(), horizon - on.top());
+    const double each = 520, x0 = on.left() + v.pan.x() * 0.15;
+    QRegion out;
+    if (horizon > foot) out += QRect(on.left(), foot, on.width(), horizon - foot);
+    for (int i = int(std::floor((on.left() - x0) / each)) - 1; i <= int(std::ceil((on.right() - x0) / each)) + 1; ++i) {
+        quint32 r = quint32(i) * 2654435761u + 77;
+        r ^= r >> 15; r *= 2246822519u; r ^= r >> 13;
+        const double rise = 200 * (0.45 + 0.55 * (r % 97) / 96.0), half = each * (0.2 + 0.14 * ((r >> 8) % 89) / 88.0), mid = x0 + each * (i + 0.5 + 0.3 * (((r >> 16) % 83) / 82.0 - 0.5));
+        out += QRect(int(mid - half * 1.35), int(foot - rise * 0.45), int(2 * half * 1.35), int(rise * 0.45) + 1) & sky;
+        out += QRect(int(mid - half), int(foot - rise), int(2 * half), int(rise) + 1) & sky;
+    }
+    return out;
+}
+
+// There is so much of it, at every frame, that most of what it costs is the filling. So it is all plain fills, as few and as wide as can be. What is hard to
+// paint is kept from one frame to the next, or is small.
 void Scene::paint(QPainter &p, const View &v, const std::vector<Ground> &land, const std::vector<Shade> &shades) {
     const Light k = gallery_ ? galleryAt(hour_) : lightAt(hour_);
     const QRect on = v.on;
-    const auto x = [&](double w) { return int(std::lround(std::clamp(w * v.zoom + v.pan.x(), on.left() - 10.0, on.right() + 11.0))); };
-    const auto y = [&](double w) { return int(std::lround(std::clamp(w * v.zoom + v.pan.y(), on.top() - 10.0, on.bottom() + 11.0))); };
     p.save();
     p.setRenderHint(QPainter::Antialiasing, false);
     p.setPen(Qt::NoPen);
-
-    // The sky and its stars are kept as a picture, and made again when the colours have moved by the least that can be seen.
-    const auto apart = [](const QColor &a, const QColor &b) { return std::max({std::abs(a.red() - b.red()), std::abs(a.green() - b.green()), std::abs(a.blue() - b.blue())}); };
-    const QSize size(int(std::ceil(on.width() * v.dpr)), int(std::ceil(on.height() * v.dpr)));
-    const double panes = gallery_ ? on.width() * along(hour_, {0.10, 0.30, 0.62, 0.80}) : 0;      // where the daylight from high windows falls on the wall
-    if (sky_.size() != size || std::fabs(panes - panes_) >= 1 || apart(k.top, painted_.top) >= 2 || apart(k.low, painted_.low) >= 2 || std::fabs(k.night - painted_.night) > 0.01) {
-        painted_ = k;
-        panes_ = panes;
-        if (sky_.size() != size) sky_ = QPixmap(size);
-        sky_.setDevicePixelRatio(v.dpr);
-        QPainter q(&sky_);
-        const double w = on.width(), h = on.height();
-        QLinearGradient g(0, 0, 0, h * 0.9);
-        g.setColorAt(0, k.top);
-        g.setColorAt(1, k.low);
-        q.fillRect(QRectF(0, 0, w + 1, h + 1), g);
-        q.setRenderHint(QPainter::Antialiasing);
-        q.setPen(Qt::NoPen);
-        if (gallery_) {
-            q.setBrush(QColor(255, 255, 255, 92));
-            const double lean = along(hour_, {120, 40, -110, -60}), top = h * 0.1, low = h * 0.52;
-            for (int i = 0; i < 3; ++i) {
-                const double l = panes + i * 92;
-                q.drawPolygon(QPolygonF({{l, top}, {l + 74, top}, {l + 74 + lean, low}, {l + lean, low}}));
-            }
-        }
-        for (int i = 0; i < 90 && k.night > 0; ++i) {
-            const quint32 r = quint32(i + 1) * 2654435761u;
-            q.setBrush(QColor(255, 255, 255, int(k.night * (70 + r % 150))));
-            const double s = 0.6 + (r >> 8) % 10 / 10.0;
-            q.drawEllipse(QPointF((r >> 5) % 1999 / 1999.0 * w, (r >> 13) % 997 / 997.0 * h * 0.62), s, s);
-        }
-    }
     if (gallery_) { paintGallery(p, v, land, shades, k); p.restore(); return; }
+    const auto x = [&](double w) { return int(std::lround(std::clamp(w * v.zoom + v.pan.x(), on.left() - 10.0, on.right() + 11.0))); };
+    const auto y = [&](double w) { return int(std::lround(std::clamp(w * v.zoom + v.pan.y(), on.top() - 10.0, on.bottom() + 11.0))); };
     int horizon = on.top();                                 // below this there is only ground
     for (const Ground &g : land) if (x(g.to) > on.left() && x(g.from) <= on.right()) horizon = std::max(horizon, y(g.y));
     horizon = std::min(horizon, on.bottom() + 1);
     if (horizon > on.top()) {
-        p.save();
-        p.setClipRect(QRect(on.left(), on.top(), on.width(), horizon - on.top()));
-        p.drawPixmap(on.topLeft(), sky_);
+        const double h = on.height();
+        const int foot = int(on.top() + std::clamp(h * 0.74 + v.pan.y() * 0.08, h * 0.54, h * 0.86)), low = std::min(foot, horizon);
+        p.fillRect(QRect(on.left(), on.top(), on.width(), low - on.top()), k.top);
         p.setRenderHint(QPainter::Antialiasing);
-        constexpr double wide = 150;
+        for (int i = 0; i < 40 && k.night > 0; ++i) {
+            const quint32 r = quint32(i + 1) * 2654435761u;
+            const QPointF at(on.left() + (r >> 5) % 1999 / 1999.0 * on.width(), on.top() + (r >> 13) % 997 / 997.0 * h * 0.62);
+            if (at.y() > low - 2) continue;
+            p.setBrush(QColor(255, 255, 255, int(k.night * (70 + r % 150))));
+            const double s = 0.6 + (r >> 8) % 10 / 10.0;
+            p.drawEllipse(at, s, s);
+        }
         if (k.night < 1) {
-            const QPointF s = sun(on);
-            if (const int side = int(2 * wide * v.dpr); halo_.width() != side) {      // working the glow out at every frame would cost more than all the rest
-                halo_ = QPixmap(side, side);
-                halo_.setDevicePixelRatio(v.dpr);
-                halo_.fill(Qt::transparent);
-                QRadialGradient glow(QPointF(wide, wide), wide);
-                glow.setColorAt(0, QColor(255, 226, 170, 110));
-                glow.setColorAt(1, QColor(255, 210, 150, 0));
-                QPainter q(&halo_);
-                q.fillRect(QRectF(0, 0, 2 * wide, 2 * wide), glow);
-            }
             p.setOpacity(1 - k.night);
-            p.drawPixmap(QPointF(std::round((s.x() - wide) * v.dpr) / v.dpr, std::round((s.y() - wide) * v.dpr) / v.dpr), halo_);
             p.setBrush(QColor(255, 232, 182));
-            p.drawEllipse(s, 24, 24);
+            p.drawEllipse(sun(on), 24, 24);
             p.setOpacity(1);
         }
         if (k.night > 0) {
-            QPainterPath disc, bite;
+            QPainterPath whole, bite;
             const QPointF m = moon(on);
-            disc.addEllipse(m, 17, 17);
+            whole.addEllipse(m, 17, 17);
             bite.addEllipse(m + QPointF(8, -5), 15, 15);
             p.setBrush(QColor(226, 230, 240, int(235 * std::min(1.0, k.night * 3))));
-            p.drawPath(disc - bite);
+            p.drawPath(whole - bite);
         }
         p.setRenderHint(QPainter::Antialiasing, false);
-        // Two ranges of mesas, flat on top with stepped shoulders. The further they are, the less they follow the view.
-        const double h = on.height();
-        const auto range = [&](double follow, double base, double each, double tall, quint32 seed, const QColor &face, const QColor &edge) {
-            const double x0 = on.left() + v.pan.x() * follow;
-            const int foot = int(on.top() + std::clamp(h * base + v.pan.y() * follow * 0.5, h * (base - 0.2), h * (base + 0.12)));
-            p.fillRect(QRect(on.left(), foot, on.width(), std::max(0, on.bottom() + 1 - foot)), face);
-            p.fillRect(QRect(on.left(), foot, on.width(), 2), edge);
-            for (int i = int(std::floor((on.left() - x0) / each)) - 1; i <= int(std::ceil((on.right() - x0) / each)) + 1; ++i) {
-                quint32 r = quint32(i) * 2654435761u + seed;
-                r ^= r >> 15; r *= 2246822519u; r ^= r >> 13;
-                const double rise = tall * (0.45 + 0.55 * (r % 97) / 96.0), half = each * (0.2 + 0.16 * ((r >> 8) % 89) / 88.0), mid = x0 + each * (i + 0.5 + 0.3 * (((r >> 16) % 83) / 82.0 - 0.5));
-                for (int s = 0; s < 4; ++s) {                // from the talus up to the cap
-                    const double out = half * (1 + (3 - s) * (3 - s) * 0.11), up = rise * (s == 3 ? 1 : 0.16 + 0.2 * s);
-                    const QRect step(int(mid - out), int(foot - up), int(2 * out), int(up) + 1);
-                    if (!step.intersects(on)) continue;
-                    p.fillRect(step, face);
-                    p.fillRect(QRect(step.x(), step.y(), step.width(), 2), edge);
-                }
-            }
-        };
-        range(0.12, 0.66, 460, 250, 77, k.far, mix(k.far, k.low, 90 / 255.0));
-        range(0.3, 0.86, 620, 200, 4242, k.near, mix(k.near, k.low, 80 / 255.0));
-        p.restore();
+        for (const QRect &r : mesas(v, foot, horizon)) p.fillRect(r, k.far);
     }
 
-    // The ground, in beds that grow darker with depth.
-    const QColor beds[] = {k.bed, mix(k.bed, Qt::black, 50 / 255.0), mix(k.bed, Qt::black, 95 / 255.0)}, cliff = mix(k.bed, Qt::black, 130 / 255.0);
-    const double deep[] = {0, 46, 150};
+    // The ground, all of one colour, with a line of turf along the top.
     const int lip = std::max(2, int(std::lround(4 * v.zoom)));
     QRegion earth;
-    for (size_t i = 0; i < land.size(); ++i) {
-        const Ground &g = land[i];
-        const int left = x(g.from), right = x(g.to), top = y(g.y);
-        if (right <= left || left > on.right() || right < on.left()) continue;
-        for (int b = 0; b < 3; ++b) {
-            const int from = y(g.y + deep[b]), to = b < 2 ? y(g.y + deep[b + 1]) : on.bottom() + 1;
-            if (to > from) p.fillRect(QRect(left, from, right - left, to - from), beds[b]);
-        }
-        if (top <= on.bottom()) {
-            earth += QRect(left, top, right - left, on.bottom() + 1 - top);
-            p.fillRect(QRect(left, top, right - left, lip), k.turf);
-        }
-        if (i + 1 < land.size() && land[i + 1].y > g.y) p.fillRect(QRect(right - lip, top + lip, lip, std::max(0, y(land[i + 1].y) - top - lip)), cliff);     // the face of the step down
+    for (const Ground &g : land) {
+        const QRect all = QRect(QPoint(x(g.from), y(g.y)), QPoint(x(g.to) - 1, on.bottom())) & on;
+        if (all.isEmpty()) continue;
+        earth += all;
+        const QRect turf = QRect(QPoint(x(g.from), y(g.y)), QSize(x(g.to) - x(g.from), lip)) & on;
+        if (turf.isEmpty()) { p.fillRect(all, k.bed); continue; }
+        p.fillRect(turf, k.turf);
+        p.fillRect(all.adjusted(0, turf.height(), 0, 0), k.bed);
     }
     // Shadows lie on the ground and not on the sky.
     if (!earth.isEmpty() && !shades.empty()) {
         cast(v, shades, k.dark);
-        if (!shade_.isNull()) {
-            p.setClipRegion(earth);
-            p.drawImage(shadeAt_, shade_);
-        }
+        layShade(p, v, earth);
     }
     p.restore();
 }
@@ -261,26 +266,51 @@ void Scene::paintGallery(QPainter &p, const View &v, const std::vector<Ground> &
     if (!any) lowest = (land.empty() ? 0 : land.front().y) - kWallFoot;       // with no foot anywhere, what is loose lies at the foot of the wall
     const int line = y(lowest + kWallFoot), foot = y(lowest + kPlinthFoot);
 
+    const double s = v.dpr;
+    const auto px = [&](int n) { return int(std::lround(n * s)); };          // the same for all, so that they meet
+    const auto pixels = [&](const QRect &r) { return QRect(QPoint(px(r.left()), px(r.top())), QPoint(px(r.right() + 1) - 1, px(r.bottom() + 1) - 1)); };
     if (line > on.top()) {
-        p.setClipRect(QRect(on.left(), on.top(), on.width(), std::min(line, on.bottom() + 1) - on.top()));
-        p.drawPixmap(on.topLeft(), sky_);
+        const QRect wall(on.left(), on.top(), on.width(), std::min(line, on.bottom() + 1) - on.top());
         // Doorways to a further room. They are far behind, so they follow the view only a little.
         const double follow = 0.35, each = 980, x0 = on.left() + v.pan.x() * follow, wide = 132, tall = std::min(330.0, v.height * 0.46);
         const QColor beyond = mix(k.bed, k.far, 0.45), lintel = mix(k.near, Qt::black, 0.10);
+        std::vector<QRect> doors;
         for (int i = int(std::floor((on.left() - x0) / each)) - 1; i <= int(std::ceil((on.right() - x0) / each)) + 1; ++i) {
             const double at = x0 + each * (i + 0.86) + (i & 1 ? 120 : 0);
-            const QRect door(int(at), int(line - tall), int(wide), int(tall));
-            if (!door.intersects(on)) continue;
+            if (const QRect door(int(at), int(line - tall), int(wide), int(tall)); door.intersects(on)) doors.push_back(door);
+        }
+        lightWall(v, k);
+        const QRect lit = daylightAt_ & wall;
+        const QRect all = pixels(wall);
+        p.save();
+        p.scale(1 / s, 1 / s);
+        // Whole rows are filled, and painted over: that takes less time than to go round what comes over them.
+        for (const Row &row : rows_) p.fillRect(QRect(all.left(), all.top() + row.from, all.width(), row.to - row.from) & all, row.colour);
+        if (!lit.isEmpty()) p.drawImage(pixels(lit).topLeft(), daylight_, QRect(pixels(lit).topLeft() - pixels(daylightAt_).topLeft(), pixels(lit).size()));
+        p.restore();
+        for (const QRect &door : doors) {
             p.fillRect(door, k.far);
             p.fillRect(QRect(door.x(), door.bottom() - 21, door.width(), 22), beyond);                     // its floor
             p.fillRect(QRect(door.x(), door.y(), 9, door.height()), k.near);
             p.fillRect(QRect(door.x(), door.y(), door.width(), 3), lintel);
             p.fillRect(QRect(door.right(), door.y(), 1, door.height()), k.near);
         }
-        if (!shades.empty()) {
-            castOnWall(p, v, shades, QRect(on.left(), on.top(), on.width(), std::min(line, on.bottom() + 1) - on.top()), k.dark);
+        castOnWall(v, shades, wall);
+        p.save();
+        p.scale(1 / s, 1 / s);
+        // On the plain wall it is known what colour a shadow comes to, and filling is quicker than blending.
+        const QColor shade(4, 4, 14, int(std::lround(255 * k.dark)));
+        const QRect light = pixels(lit);
+        std::vector<QColor> dim;
+        for (const Row &row : rows_) dim.push_back(mix(row.colour, QColor(4, 4, 14), shade.alphaF()));
+        size_t first = 0;
+        for (const QRect &r : onWall_) {                    // from the top down
+            if ((!lit.isEmpty() && r.intersects(light)) || std::any_of(doors.cbegin(), doors.cend(), [&](const QRect &d) { return r.intersects(pixels(d)); })) { p.fillRect(r, shade); continue; }
+            while (first + 1 < rows_.size() && all.top() + rows_[first].to <= r.top()) ++first;
+            for (size_t i = first; i < rows_.size() && all.top() + rows_[i].from <= r.bottom(); ++i)
+                p.fillRect(QRect(r.left(), all.top() + rows_[i].from, r.width(), rows_[i].to - rows_[i].from) & r, dim[i]);
         }
-        p.setClipping(false);
+        p.restore();
     }
     if (line <= on.bottom()) {
         const int from = std::max(line, on.top()), gap = std::max(2, int(std::lround(2.4 * v.zoom)));
@@ -300,9 +330,8 @@ void Scene::paintGallery(QPainter &p, const View &v, const std::vector<Ground> &
     }
     p.setRenderHint(QPainter::Antialiasing, false);
     for (size_t i = 0; i < land.size(); ++i) {
-        const Ground &g = land[i];
-        const int l = x(g.from), r = x(g.to), top = y(g.y);
-        if (!g.under || r <= l || r < on.left() || l > on.right()) continue;
+        const int l = x(land[i].from), r = x(land[i].to), top = y(land[i].y);
+        if (!land[i].under || r <= l || r < on.left() || l > on.right()) continue;
         p.fillRect(QRect(l, top, r - l, foot - top), k.turf);
         p.fillRect(QRect(l, top, r - l, std::max(2, int(std::lround(3 * v.zoom)))), lip);
         // A line where it ends, so that it is told from the wall.
@@ -314,10 +343,22 @@ void Scene::paintGallery(QPainter &p, const View &v, const std::vector<Ground> &
     }
 }
 
+// A picture is copied far faster pixel for pixel than through a scale, even where the scale comes to the same.
+void Scene::layShade(QPainter &p, const View &v, const QRegion &on) const {
+    if (shade_.isNull()) return;
+    const auto px = [&](int n) { return int(std::lround(n * v.dpr)); };
+    p.save();
+    p.scale(1 / v.dpr, 1 / v.dpr);
+    for (const QRect &r : shadeOn_ & on) {
+        const QPoint at(px(r.left()), px(r.top()));
+        p.drawImage(at, shade_, QRect(at.x() - px(shadeAt_.x()), at.y() - px(shadeAt_.y()), px(r.right() + 1) - at.x(), px(r.bottom() + 1) - at.y()));
+    }
+    p.restore();
+}
+
 // On the wall a shadow is what throws it, moved a little. So it is all squares, and only they are filled. From one edge of any of them down to the next it is
 // the same in every row, and where two meet they do not darken twice.
-void Scene::castOnWall(QPainter &p, const View &v, const std::vector<Shade> &shades, const QRect &wall, double dark) const {
-    struct Box { int top, low, left, right; };
+void Scene::castOnWall(const View &v, const std::vector<Shade> &shades, const QRect &wall) {
     std::vector<Box> all;
     all.reserve(shades.size());
     const double s = v.dpr;
@@ -333,18 +374,20 @@ void Scene::castOnWall(QPainter &p, const View &v, const std::vector<Shade> &sha
         const double r = (b.x() - a.x()) / 2, x = a.x() + r, y = std::round(a.y() + r);
         for (double d = -std::floor(r); d < r; d += 2) { const double half = std::sqrt(std::max(0.0, r * r - (d + 1) * (d + 1))); put(y + d, y + d + 2, x - half, x + half); }
     }
+    if (all == boxes_) return;                              // nothing that throws one has moved
+    boxes_ = all;
+    onWall_.clear();
     if (all.empty()) return;
     std::sort(all.begin(), all.end(), [](const Box &a, const Box &b) { return a.top < b.top; });
     std::vector<int> edges;
     for (const Box &b : all) { edges.push_back(b.top); edges.push_back(b.low); }
     std::sort(edges.begin(), edges.end());
     edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
-    const QColor shade(4, 4, 14, int(std::lround(255 * dark)));
     std::vector<std::pair<int, int>> now, before;
     std::vector<size_t> live;
     size_t next = 0;
     int since = edges[0];
-    const auto fill = [&](int until) { for (const auto &[l, r] : before) p.fillRect(QRectF(l / s, since / s, (r - l) / s, (until - since) / s), shade); };
+    const auto keep = [&](int until) { for (const auto &[l, r] : before) onWall_.push_back(QRect(l, since, r - l, until - since)); };
     for (const int y : edges) {
         for (; next < all.size() && all[next].top <= y; ++next) live.push_back(next);
         std::erase_if(live, [&](size_t i) { return all[i].low <= y; });
@@ -355,7 +398,7 @@ void Scene::castOnWall(QPainter &p, const View &v, const std::vector<Shade> &sha
         for (const auto &one : now) { if (n && one.first <= now[n - 1].second) now[n - 1].second = std::max(now[n - 1].second, one.second); else now[n++] = one; }
         now.resize(n);
         if (now == before) continue;
-        fill(y);
+        keep(y);
         std::swap(now, before);
         since = y;
     }
@@ -398,10 +441,10 @@ void Scene::cast(const View &v, const std::vector<Shade> &shades, double dark) {
     const QRectF seen = QRectF(all.topLeft() * v.zoom + v.pan, all.size() * v.zoom) & QRectF(v.on);
     const QRect on = seen.toAlignedRect().adjusted(-1, -1, 1, 1) & v.on;
     shadeAt_ = on.topLeft();
+    shadeOn_ = {};
     if (seen.isEmpty() || on.isEmpty()) { shade_ = {}; return; }
     const QSize size(int(std::ceil(on.width() * s)), int(std::ceil(on.height() * s)));
     if (shade_.size() != size) shade_ = QImage(size, QImage::Format_ARGB32_Premultiplied);
-    shade_.setDevicePixelRatio(s);
     QRgb tone[256];
     for (int i = 0; i < 256; ++i) tone[i] = qPremultiply(qRgba(4, 4, 14, int(i * dark)));
     constexpr int fine = 3;                                 // looks at each row, for soft edges
@@ -418,7 +461,22 @@ void Scene::cast(const View &v, const std::vector<Shade> &shades, double dark) {
         const float part = x - float(n);
         for (const auto &[at, much] : {std::pair{n, by * (1 - part)}, std::pair{n + 1, by * part}}) { edge[size_t(at)] += much; turns.push_back(at); }
     };
+    // And where in each few rows there is any, so that no more than that need be laid on the ground.
+    constexpr int few = 8;
+    std::vector<std::pair<int, int>> dim;
+    const auto note = [&](int row) {
+        std::sort(dim.begin(), dim.end());
+        const int top = int(std::floor(row / few * few / s)), low = int(std::ceil((row + 1) / s));
+        for (size_t i = 0; i < dim.size();) {
+            int a = dim[i].first, b = dim[i].second;
+            for (++i; i < dim.size() && dim[i].first <= b + 24; ++i) b = std::max(b, dim[i].second);
+            const int left = int(std::floor(a / s)), right = int(std::ceil(b / s));
+            shadeOn_ += QRect(on.left() + left, on.top() + top, right - left, low - top) & on;
+        }
+        dim.clear();
+    };
     for (int row = 0; row < size.height(); ++row) {
+        if (row % few == 0 && row) note(row - 1);
         bool any = false;
         for (int look = 0; look < fine; ++look) {
             const float y = y0 + float(row) + (float(look) + 0.5f) / fine;
@@ -446,13 +504,19 @@ void Scene::cast(const View &v, const std::vector<Shade> &shades, double dark) {
         int from = 0;
         for (int at : turns) {
             const int to = std::min(at, w);
-            if (to > from) { std::fill(out + from, out + to, tone[std::clamp(int(cover * (255.f / fine) + 0.5f), 0, 255)]); from = to; }
+            if (to > from) {
+                const int much = std::clamp(int(cover * (255.f / fine) + 0.5f), 0, 255);
+                std::fill(out + from, out + to, tone[much]);
+                if (much) { if (!dim.empty() && dim.back().second == from) dim.back().second = to; else dim.push_back({from, to}); }
+                from = to;
+            }
             cover += edge[size_t(at)];
             edge[size_t(at)] = 0;
         }
         if (from < w) std::fill(out + from, out + w, tone[std::clamp(int(cover * (255.f / fine) + 0.5f), 0, 255)]);
         turns.clear();
     }
+    note(size.height() - 1);
 }
 
 }

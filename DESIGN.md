@@ -15,7 +15,7 @@ A turning is a mechanism. Nothing is written on it. The program is the machine, 
 | The sculpture is | a carved pole, read | a machine, run |
 | Code is | nested expressions | a train of parts |
 | Time is | a number, `clock`, that you test | a motion that enters at the foot and climbs |
-| Now is | the current tick | a place: the wire down the middle of every stack |
+| Now is | the current tick | a place: the wire down the middle of every stack, which is rigid and never moves |
 | Stacking means | one totem can hear the one below | the part below drives the part above |
 | Plugging means | a block fills a slot as an argument | a peg in a hole is a note; a stack in an arm is a branch |
 | Scope is | which block encloses which | which part holds up which |
@@ -38,7 +38,7 @@ Six kinds of part, a foot, a belt, and a frame to cast copies in.
 
 | Part | What it does to what it holds up | Looks like |
 |---|---|---|
-| **Drum** | Nothing. It sounds. It has holes round its rim, and a peg plugged into a hole plucks the wire as it passes | A block in the colour of the sound's material: basalt for `kick`, brass for `acid`, and so on, as in Totems |
+| **Drum** | Nothing. It sounds. It has holes round its rim, and a peg plugged into a hole sounds, and shines, as it passes the wire | A block in the colour of the sound's material: basalt for `kick`, brass for `acid`, and so on, as in Totems |
 | **Gear** | Bends time | Teal bands with teeth |
 | **Cam** | Bends a value: pitch, loudness or tone | A navy band with steps in red or light blue |
 | **Gate** | Lets notes through, or not, by what other drums have just done | A green frame with bars that go up and down, and a dotted olive line to each drum it hears |
@@ -233,9 +233,11 @@ Everything is drawn in two dimensions, square on, with flat colour, and no persp
 
 That is clearer than a view in the round, because nothing is ever hidden round the back. Every hole of every drum and every step of every cam is in sight all the time, and what is at the wire is what is sounding.
 
-Behind them is Totems' own scene, which is flat as well: a sky in one gradient, a sun and a moon, two ranges of stepped mesas, and ground in three beds that rises to meet each foot. Shadows are the outlines of the parts slanted along the ground. The hour follows how loud a beat is, by the same sums as in Totems. The land is as wide as the foot and not as what stands on it, so that nothing in it moves when a part rides or reaches. Words beside the parts are on dark plates, so they read at any hour.
+Behind them is Totems' scene made simpler, with no gradients, no glow and no outlines: a sky of one colour, a sun and a moon, one range of mesas, and ground of one colour that rises to meet each foot. Shadows are the outlines of the parts slanted along the ground. The hour follows how loud a beat is, by the same sums as in Totems. The land is as wide as the foot and not as what stands on it, so that nothing in it moves when a part rides or reaches. Words beside the parts are on dark plates, so they read at any hour.
 
 The white gallery is the other thing that can lie behind them, and it is flat and seen square on as well: a wall, the gap it stops at, a floor, doorways to a further room, and a white plinth under each foot in place of the raised land. Shadows there are the outlines of the parts moved a little to one side on the wall. The same hour moves them and warms the light, but the wall is never dark. Guides, marks and the threads between parts are drawn dark on it and light on the land.
+
+What lies behind fills the window at every frame, so nearly all that it costs is the filling. Measured, one wide plain fill takes half as long as copying a ready picture of the same size, and a small part of what blending one takes. It also takes less time to paint over a place twice than to cut a fill into pieces that go round it. So both are plain fills, as few and as wide as can be. Only the soft shadows on the land and the slanting daylight on the wall are kept as pictures, no larger than they need to be, and shadows are worked out again only when something that throws one has moved. Drawing only the part of the window that moves was tried too. It saves little once a piece plays, because most of it moves, and it could leave marks behind.
 
 ### Near and far
 

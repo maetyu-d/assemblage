@@ -1,11 +1,11 @@
-// What lies behind the sculptures, as in Totems: a sky, two ranges of mesas, the ground, and the shadows on it. All of it is flat.
+// What lies behind the sculptures, as in Totems: a sky, a range of mesas, the ground, and the shadows on it. All of it is flat, each in one colour.
 // Or, in its place, a white gallery: a wall, a grey floor, and a plinth under whatever stands. The shadows are on the wall there.
 // One light goes with how loud the music is: dawn while it is quiet, then day, dusk, and night when it is loudest.
 #pragma once
 #include <QColor>
 #include <QImage>
 #include <QPainter>
-#include <QPixmap>
+#include <QRegion>
 #include <vector>
 
 namespace turnings {
@@ -23,7 +23,7 @@ struct Shade { QRectF box; double foot = 0; bool round = false; };       // some
 class Scene {
 public:
     bool gallery() const { return gallery_; }
-    void setGallery(bool on) { gallery_ = on; sky_ = {}; }
+    void setGallery(bool on) { gallery_ = on; }
     double hour() const { return hour_; }                   // 0 dawn, 1 night
     double goal() const { return goal_; }                   // where it is making for
     void setHour(double);                                   // at once, for pictures and tests
@@ -43,15 +43,28 @@ private:
     QPointF moon(const QRectF &) const;
     double hour_ = 0, goal_ = 0, pace_ = 0, loud_ = 0, beat_ = 0;
     struct Fall { float top, low, left, right, lean; };     // a shadow in pixels: its two edges move sideways by lean for each row down
+    struct Box { int top, low, left, right; bool operator==(const Box &) const = default; };
     void paintGallery(QPainter &, const View &, const std::vector<Ground> &, const std::vector<Shade> &, const Light &);
-    void castOnWall(QPainter &, const View &, const std::vector<Shade> &, const QRect &wall, double dark) const;
+    void lightWall(const View &, const Light &);
+    void castOnWall(const View &, const std::vector<Shade> &, const QRect &wall);
     void cast(const View &, const std::vector<Shade> &, double dark);
-    QPixmap sky_, halo_;
-    std::vector<Fall> falls_;                               // what shade_ is a picture of
+    void layShade(QPainter &, const View &, const QRegion &on) const;
+    // The wall, and the daylight on it, as last lit.
+    struct Row { int from, to; QColor colour; };            // rows of the wall, in pixels, that are all of one colour
+    std::vector<Row> rows_;
+    QImage daylight_;
+    QRect daylightAt_, litOn_;
+    QColor litTop_, litLow_;
+    double litDpr_ = 0, pane_ = 0, lean_ = 0;               // pane, lean: where the daylight falls
+    // The shadows as last cast: on the wall,
+    std::vector<Box> boxes_;                                // what throws them
+    std::vector<QRect> onWall_;                             // and what they cover, in pixels, none of it twice
+    // and on the land, where they have soft edges, as a picture.
     QImage shade_;
     QPoint shadeAt_;
-    double shadeDark_ = 0, panes_ = 0;
-    Light painted_;
+    QRegion shadeOn_;                                       // where in it there is any
+    std::vector<Fall> falls_;                               // what throws them
+    double shadeDark_ = 0;
 };
 
 }
