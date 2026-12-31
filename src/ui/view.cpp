@@ -47,9 +47,22 @@ void Canvas::fit() {
     const double w = width() - rack(), h = height() - covered_;
     if (all.isEmpty() || w < 50 || h < 50) { look(1, {rack() + w / 2, h * 0.75}); return; }
     const double land = std::max(64.0, h * 0.12);       // and some ground below, for the shadows, the belts and the names
-    const double zoom = std::clamp(std::min((w - 80) / all.width(), (h - 40 - land) / all.height()), kFurthest, 1.5);
+    const double zoom = std::clamp(std::min((w - 80) / all.width(), (h - 40 - land) / all.height()), kFurthest, 2.0);
     look(zoom, QPointF(rack() + w / 2, (h - land) / 2) - all.center() * zoom);
+    fitZoom_ = zoom_;
+    fitPan_ = pan_;
 }
+
+void Canvas::setFolded(bool on) {
+    folded_ = on;
+    hover_ = {};
+    refit();
+    update();
+    Q_EMIT viewChanged();
+}
+
+// With more room or less everything is fitted again, unless the view has been moved since.
+void Canvas::refit() { if (fitted_ && zoom_ == fitZoom_ && pan_ == fitPan_) fitted_ = false; }
 
 // As near as it goes with all of it in sight, but no further out than its writing can be read. Then what is too tall is met where it was pointed at.
 void Canvas::frameOn(const QRectF &what, QPointF at) {
@@ -345,7 +358,7 @@ void Canvas::drawWords(QPainter &p, qint64 now) {
             all << Name{plate, text, litOf(*e, now), e->s->id == selected_, foot.y()};
         }
         for (const Name &n : std::as_const(all))            // a line up to the foot, for one that had to go lower
-            if (n.plate.top() - n.foot - down > 2) p.fillRect(QRectF(std::round(n.plate.center().x()), n.foot + down - 5, 1, n.plate.top() - n.foot - down + 5), paint::guide);
+            if (n.plate.top() - n.foot - down > 2) p.fillRect(QRectF(std::round(n.plate.center().x()), n.foot + down - 5, 1, n.plate.top() - n.foot - down + 5), guide());
         for (const Name &n : std::as_const(all)) {
             p.fillRect(n.plate, n.chosen ? paint::accent : QColor(16, 17, 24, 225));
             p.fillRect(QRectF(n.plate.left() + 5, n.plate.center().y() - 3, 6, 6), mixed(QColor(84, 84, 88), paint::control, n.lit));      // a lamp, lit while it sounds
@@ -399,7 +412,7 @@ void Canvas::drawWords(QPainter &p, qint64 now) {
         taken << plate;
         words << Word{plate, lines, edge};
     }
-    p.setPen(QPen(paint::guide, 1));
+    p.setPen(QPen(guide(), 1));
     for (const Word &w : std::as_const(words)) if (w.plate.left() - w.edge.x() > 3) p.drawLine(w.edge + QPointF(2, 0), QPointF(w.plate.left(), w.plate.center().y()));
     for (const Word &w : std::as_const(words)) p.fillRect(w.plate, paint::plate);           // on a plate, so that it reads by day and by night
     for (const Word &w : std::as_const(words))

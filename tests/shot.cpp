@@ -3,6 +3,9 @@
 // menu is a right click at a place in the floor, and new is the list for a new totem there. keys presses
 // d, u, l and r for the arrows, t for Tab, e for Enter and x to pick up, in turn.
 // HOUR in the environment is the hour of the sky, from 0, dawn, to 1, night.
+// SIZE in the environment is the size of the window, as 1440x802.
+// FOLD in the environment folds the rack away.
+// GALLERY in the environment puts the white gallery behind.
 // PIECE is a .turnings file, or the key of one of the pieces that come with Turnings. turns is how far the floor has turned.
 #include "ui/window.h"
 #include <QApplication>
@@ -19,7 +22,8 @@ int main(int argc, char **argv) {
     QApplication::setPalette(dark);
     Window w({QStringLiteral(DEFS_DIR)});
     w.setSimulate(true);
-    w.resize(1280, 800);
+    const QStringList size = qEnvironmentVariable("SIZE", QStringLiteral("1280x800")).split(u'x');
+    w.resize(size[0].toInt(), size.value(1).toInt());
     w.show();
     const QString piece = QString::fromLocal8Bit(argv[2]);
     if (piece.endsWith(QStringLiteral(".turnings"))) { if (!w.openFile(piece)) return 1; }
@@ -75,6 +79,8 @@ int main(int argc, char **argv) {
             if (argc > 8) QTest::mouseRelease(c, Qt::LeftButton, {}, to);
         }
     }
+    if (qEnvironmentVariableIsSet("FOLD")) QTest::keyClick(w.canvas, Qt::Key_H, Qt::ShiftModifier);
+    if (qEnvironmentVariableIsSet("GALLERY")) w.canvas->setGallery(true);
     if (state == u"flip") w.canvas->faceSelected();        // everything, front on
     if (state == u"keys" && argc > 5)                      // one by one: d down, u up, l left, r right, t Tab, e Enter, x pick up
         for (const QChar k : QString::fromLocal8Bit(argv[5])) {

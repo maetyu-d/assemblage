@@ -461,6 +461,7 @@ void Canvas::blockMenu(QMenu *menu, int raw, QPointF at) {
 
 void Canvas::mouseDoubleClickEvent(QMouseEvent *ev) {
     rebuild();
+    if (foldClick_) return;                                     // the rack went from under it at the first click
     const Hit h = ev->button() == Qt::LeftButton ? hitTest(ev->position()) : Hit{};
     const bool block = h.what == Hit::Block || h.what == Hit::Number || h.what == Hit::Empty;
     // A stack is brought near to be read. So is a totem too far off for its blocks to be told apart.

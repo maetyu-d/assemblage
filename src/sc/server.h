@@ -46,6 +46,8 @@ public:
     ~Server() override;
     void boot(const ServerConfig &, const QList<DefFile> &);
     void shutDown();                // deliberate, silent
+    void record(const QString &path) { backend_->record(path); }
+    void endRecording() { backend_->endRecording(); }
     void panic();                   // the independent half of Panic: the child dies even if the scheduler is stuck
     const ServerInfo &info() const { return info_; }
     QString logText() const { return log_; }
@@ -53,6 +55,7 @@ public:
     QString version() const { return version_; }
 Q_SIGNALS:
     void changed();
+    void taped(const turnings::Taped &);
 private:
     ScBackend *backend_;
     QThread control_;
@@ -65,3 +68,4 @@ private:
 }
 Q_DECLARE_METATYPE(turnings::ServerConfig)
 Q_DECLARE_METATYPE(turnings::ServerInfo)
+Q_DECLARE_METATYPE(turnings::Taped)

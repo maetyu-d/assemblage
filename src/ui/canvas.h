@@ -40,8 +40,8 @@ public:
     bool canRedo() const { return !redo_.isEmpty(); }
     void undo();
     void redo();
-    bool modified() const { return !(doc_ == saved_); }
-    void setSaved() { saved_ = doc_; }
+    bool modified() const { return unsaved_ || !(doc_ == saved_); }
+    void setSaved(bool yes = true) { saved_ = doc_; unsaved_ = !yes; }     // or not, for one that was got back and is in no file
 
     PartId selected() const { return selected_; }
     void select(PartId);
@@ -86,6 +86,8 @@ public:
     void holdAt(std::optional<double> turns) { held_ = turns; heardTo_ = -1; if (!turns) { became_ = {}; reshow(); } update(); Q_EMIT frame(); }   // for pictures and tests
     double floorTurns() const;
     bool turning() const { return held_ || (player_ && player_->running()); }      // or held at a moment of its turning
+    void setGallery(bool on) { scene_.setGallery(on); update(); }         // the white gallery behind, or the sky and the land
+    QPointF onScreen(QPointF floor) const { return toScreen(floor); }
     Scene &scene() { return scene_; }               // the sky and the hour of it
     std::vector<Ground> ground() const;             // the land under the feet, on the floor
     std::vector<Shade> shades() const;              // what throws a shadow: all that stands on a foot
@@ -116,14 +118,17 @@ public:
     void levelGround();
     void setBare(bool on) { bare_ = on; update(); Q_EMIT viewChanged(); }      // without the rack
     bool bare() const { return bare_; }
-    int rack() const { return bare_ ? 0 : kRack; }
+    int rack() const { return bare_ ? 0 : folded_ ? kStrip : kRack; }
+    void setFolded(bool);                           // the rack is only a strip down the side
+    bool folded() const { return folded_; }
+    QRectF foldAt() const { return folded_ ? QRectF(0, 0, kStrip, height()) : QRectF(kRack - 30, 0, 30, 20); }       // where a click folds it, or brings it back
     QString fault(PartId totem) const;              // what is wrong with it at this moment, if anything
     QList<PartId> drums() const;                    // every one there is
     QList<PartId> rings(PartId from) const;         // all that its ring can be dragged to
     QRectF placeAt(const Place &) const;            // on the floor, not on the screen
     QString drumName(PartId) const;                 // its sound, with a number when there are more of them
     QPointF rackTile(const QString &name) const;
-    static constexpr int kRack = 132;
+    static constexpr int kRack = 132, kStrip = 22;
 
 Q_SIGNALS:
     void changed();
@@ -134,11 +139,15 @@ Q_SIGNALS:
     void viewChanged();
     void runAsked();
     void controlsAsked();
+    void rackAsked();
     void benchAsked();
+    void backgroundAsked();
     void blockChanged();
 
 protected:
     void paintEvent(QPaintEvent *) override;
+    void resizeEvent(QResizeEvent *) override { refit(); }
+    void refit();
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
@@ -152,7 +161,7 @@ protected:
 private:
     struct Seen { const Sculpture *s = nullptr; QPointF origin; Standing st; Drive drive; };
     struct Hit {
-        enum What { Nothing, Foot, Mark, PartBody, Hole, Width, Height, Tile, Pulley, Belt, Ear, Number, Block, Empty } what = Nothing;
+        enum What { Nothing, Foot, Mark, PartBody, Hole, Width, Height, Tile, Pulley, Belt, Ear, Number, Block, Empty, Fold } what = Nothing;
         PartId sculpture = 0, part = 0;
         int hole = -1, tile = -1;
     };
@@ -276,12 +285,13 @@ private:
     void fill(QMenu *, const QList<Action> &);
     void openMenu(QPointF at, QPoint global);
     void openMenuHere();
-    bool pickup_ = false, bare_ = false;
+    bool pickup_ = false, bare_ = false, folded_ = false, foldClick_ = false;
     QString nameOf(const Part &) const;
     QString nameAt(const StackRef &, int index) const;
 
     Player *player_;
     Document doc_, saved_;
+    bool unsaved_ = false;
     Document shown_;                                // doc_ with became_ on it: all that is drawn
     Became became_, last_;                          // what the totems have made of it, up to the moment drawn, and in the run before
     Rooms rooms_;
@@ -313,6 +323,8 @@ private:
     double zoom_ = 1;
     QPointF pan_{400, 520};
     bool labels_ = true, fitted_ = false;
+    double fitZoom_ = 0;                            // the view as it was last fitted
+    QPointF fitPan_;
     std::optional<double> held_;
     // Drawing keeps step with the display: each refresh asks for the next while anything moves.
     bool moving() const;
@@ -324,6 +336,10 @@ private:
     bool asked_ = false, drawing_ = false;
     qint64 lastFrame_ = 0, drawAt_ = 0;             // when the last was, and the moment being drawn, spaced as evenly as the display
     Scene scene_;
+    // Lines on whatever lies behind: light on the land, dark on the wall.
+    QColor guide() const { return scene_.gallery() ? QColor(30, 34, 42, 130) : paint::guide; }
+    QColor mark() const { return scene_.gallery() ? paint::ink : paint::chalk; }
+    QColor thread(bool bright) const { return scene_.gallery() ? bright ? paint::accent : QColor(112, 116, 24) : bright ? paint::bright : paint::thread; }
     qint64 passedAt_ = 0, beatAt_ = -1;
     QPixmap rack_;                                  // the rack as it was last drawn
     QString rackKey_;

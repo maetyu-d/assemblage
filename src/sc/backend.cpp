@@ -9,6 +9,8 @@ namespace turnings {
 using osc::Message;
 static constexpr qint64 kMs = 1000000, kSec = 1000000000;
 static constexpr qint64 kMaxBacklog = 256 * 1024;
+static constexpr qint32 kTapeNode = 103, kTapeBuffer = 0, kTapeFrames = 65536;     // the file is written in halves of this, about twice in three seconds
+static constexpr qint64 kSettle = 60 * kMs;
 
 QString serverStateName(ServerState s) {
     switch (s) {
@@ -58,20 +60,27 @@ void ScBackend::close() {
     if (socket_ && socket_->state() == QAbstractSocket::ConnectedState) {
         step_ = Step::None;
         // scsynth 3.14.1 crashes in World_Cleanup if synths are alive when it quits, so free everything and let a few blocks pass.
+        const auto settle = [this] {
+            send(osc::encode({QStringLiteral("/sync"), {++sync_}}));
+            if (socket_->state() == QAbstractSocket::ConnectedState) socket_->waitForBytesWritten(200);
+            const qint64 until = realTime().steadyNs() + 300 * kMs;
+            for (bool synced = false; !synced && realTime().steadyNs() < until && socket_->state() == QAbstractSocket::ConnectedState;) {
+                socket_->waitForReadyRead(20);
+                QList<QByteArray> packets;
+                if (!deframer_.feed(socket_->readAll(), &packets)) break;
+                for (const QByteArray &p : std::as_const(packets))
+                    if (const auto msgs = osc::decode(p))
+                        for (const Message &m : *msgs) synced |= m.address == u"/synced" && m.i(0) == sync_;
+            }
+        };
         send(osc::encode({QStringLiteral("/clearSched"), {}}));
         send(osc::encode({QStringLiteral("/n_free"), {qint32(100)}}));
-        send(osc::encode({QStringLiteral("/sync"), {++sync_}}));
-        if (socket_->state() == QAbstractSocket::ConnectedState) socket_->waitForBytesWritten(200);
-        const qint64 until = realTime().steadyNs() + 300 * kMs;
-        for (bool synced = false; !synced && realTime().steadyNs() < until && socket_->state() == QAbstractSocket::ConnectedState;) {
-            socket_->waitForReadyRead(20);
-            QList<QByteArray> packets;
-            if (!deframer_.feed(socket_->readAll(), &packets)) break;
-            for (const QByteArray &p : std::as_const(packets))
-                if (const auto msgs = osc::decode(p))
-                    for (const Message &m : *msgs) synced |= m.address == u"/synced" && m.i(0) == sync_;
+        settle();
+        QThread::msleep(tape_ == Tape::None ? 20 : 20 + kSettle / kMs);
+        if (tape_ != Tape::None && socket_->state() == QAbstractSocket::ConnectedState) {
+            send(osc::encode({QStringLiteral("/b_close"), {kTapeBuffer}}));
+            settle();
         }
-        QThread::msleep(20);
         if (socket_->state() == QAbstractSocket::ConnectedState) {
             send(osc::encode({QStringLiteral("/quit"), {}}));
             socket_->waitForBytesWritten(200);
@@ -88,6 +97,52 @@ void ScBackend::connectTo(quint16 port, const QList<DefFile> &defs, int session)
 void ScBackend::drop(const QString &why) {
     const QMutexLocker l(&mail_);
     request_ = Request{false, true, 0, {}, why, 0};
+}
+
+void ScBackend::record(const QString &path) {
+    const QMutexLocker l(&mail_);
+    tapeAsked_ = path;
+    tapeEnd_ = false;
+}
+
+void ScBackend::endRecording() {
+    const QMutexLocker l(&mail_);
+    tapeAsked_.reset();
+    tapeEnd_ = true;
+}
+
+void ScBackend::tape(Tape t, qint64 timeout) {
+    tape_ = t;
+    tapeDeadline_ = realTime().steadyNs() + timeout;
+}
+
+void ScBackend::taped(Taped::What what, const QString &why) {
+    if (what != Taped::Rolling) tape_ = Tape::None;
+    if (onTape) onTape({what, tapePath_, why});
+}
+
+void ScBackend::endTape() {
+    if (tape_ == Tape::None || tape_ >= Tape::Ending) return;
+    tape(Tape::Ending);
+    send(osc::encode({QStringLiteral("/n_free"), {kTapeNode}}));
+}
+
+// A buffer, a file open on it, and a synth after the master that fills the one into the other. Then the same backwards.
+void ScBackend::pumpTape(qint64 now) {
+    const auto close = [this] {
+        tape(Tape::Closing);
+        send(osc::encode({QStringLiteral("/b_close"), {kTapeBuffer}}));
+        if (step_ == Step::Up) send(osc::encode({QStringLiteral("/b_free"), {kTapeBuffer}}));
+    };
+    if (tape_ == Tape::None || tape_ == Tape::Rolling || now <= tapeDeadline_) return;
+    if (tape_ == Tape::Settling) { close(); return; }
+    const bool ending = tape_ == Tape::Ending || tape_ == Tape::Closing;
+    if (!ending) {
+        send(osc::encode({QStringLiteral("/n_free"), {kTapeNode}}));
+        if (step_ == Step::Up) send(osc::encode({QStringLiteral("/b_free"), {kTapeBuffer}}));
+        if (step_ != Step::Up) return;
+    }
+    taped(ending ? Taped::Cut : Taped::Failed, QStringLiteral("The sound server did not answer in time"));
 }
 
 void ScBackend::info(ServerState s, const QString &detail) {
@@ -108,6 +163,8 @@ void ScBackend::enter(Step s, qint64 timeout) {
 }
 
 void ScBackend::reset() {
+    if (tape_ != Tape::None) taped(Taped::Cut);
+    endAfterTape_ = false;
     step_ = Step::None;
     stopping_ = panicking_ = false;
     voices_.clear();
@@ -160,6 +217,10 @@ void ScBackend::message(const Message &m) {
     if (m.address == u"/fail") {
         const QString cmd = m.s(0), text = cmd + QStringLiteral(": ") + m.s(1);
         if (step_ != Step::Up) failed(step_ == Step::Def ? QStringLiteral("Loading %1 failed (%2)").arg(defs_.value(def_).name, text) : text);
+        else if ((cmd == u"/b_alloc" && tape_ == Tape::Buffer) || (cmd == u"/b_write" && tape_ == Tape::File) || (cmd == u"/s_new" && tape_ == Tape::Start)) {
+            taped(Taped::Failed, m.s(1));
+            send(osc::encode({QStringLiteral("/b_free"), {kTapeBuffer}}));
+        }
         else if (cmd == u"/s_new") failed(QStringLiteral("A note could not be created (%1)").arg(m.s(1)));
         // A /n_free that lost the race with the envelope is harmless.
         return;
@@ -179,13 +240,24 @@ void ScBackend::message(const Message &m) {
     if (m.address == u"/done") {
         if (step_ == Step::Notify && m.s(0) == u"/notify") { def_ = 0; sendDef(); }
         else if (step_ == Step::Def && m.s(0) == u"/d_recv") { ++def_; sendDef(); }
+        else if (tape_ == Tape::Buffer && m.s(0) == u"/b_alloc") {
+            tape(Tape::File);
+            send(osc::encode({QStringLiteral("/b_write"), {kTapeBuffer, tapePath_, QStringLiteral("wav"), QStringLiteral("int24"), qint32(0), qint32(0), qint32(1)}}));      // and left open
+        } else if (tape_ == Tape::File && m.s(0) == u"/b_write") {
+            tape(Tape::Start);
+            send(osc::encode({QStringLiteral("/s_new"), {QString::fromLatin1(kTapeDef), kTapeNode, qint32(1), qint32(100), QStringLiteral("in"), 0.0f, QStringLiteral("buf"), float(kTapeBuffer)}}));
+        } else if (tape_ == Tape::Closing && m.s(0) == u"/b_close") {
+            taped(Taped::Done);
+            if (endAfterTape_) finish(ServerState::Offline, {});
+        }
         return;
     }
     if (m.address == u"/synced") {
         const qint32 token = m.i(0).value_or(-1);
         if (stopping_ && token == stopSync_) {
             voices_.clear();
-            if (panicking_) finish(ServerState::Offline, {});
+            if (panicking_ && tape_ == Tape::None) finish(ServerState::Offline, {});
+            else endAfterTape_ = panicking_;
             stopping_ = false;
         } else if (step_ == Step::DefSync && token == sync_) {
             awaitNodes_ = {100, 101, 102};
@@ -200,6 +272,7 @@ void ScBackend::message(const Message &m) {
     }
     if (m.address == u"/n_go") {
         const qint32 id = m.i(0).value_or(-1);
+        if (id == kTapeNode) { if (tape_ == Tape::Start) { tape_ = Tape::Rolling; taped(Taped::Rolling); } return; }
         if (step_ == Step::Nodes) {
             awaitNodes_.remove(id);
             if (awaitNodes_.isEmpty()) { enter(Step::NodeSync, 5 * kSec); send(osc::encode({QStringLiteral("/sync"), {++sync_}})); }
@@ -208,6 +281,7 @@ void ScBackend::message(const Message &m) {
     }
     if (m.address == u"/n_end") {
         const qint32 id = m.i(0).value_or(-1);
+        if (id == kTapeNode) { if (tape_ == Tape::Rolling || tape_ == Tape::Ending) tape(Tape::Settling, kSettle); return; }
         if (id >= 100 && id <= 102 && step_ == Step::Up) failed(QStringLiteral("The sound server lost its output stage"));
         else voices_.remove(id);
     }
@@ -235,7 +309,19 @@ void ScBackend::pump(qint64 now) {
     if (mail_.tryLock()) {
         Request r;
         std::swap(r, request_);
+        const std::optional<QString> ask = std::exchange(tapeAsked_, std::nullopt);
+        const bool end = std::exchange(tapeEnd_, false);
         mail_.unlock();
+        if (ask) {
+            const bool can = step_ == Step::Up && !panicking_ && !simulate_, known = std::any_of(defs_.cbegin(), defs_.cend(), [](const DefFile &d) { return d.name == QLatin1String(kTapeDef); });
+            if (tape_ != Tape::None || !can || !known) { if (onTape) onTape({Taped::Failed, *ask, tape_ != Tape::None ? QStringLiteral("The last recording is still being closed") : can ? QStringLiteral("The recorder is not built") : QStringLiteral("The sound server is not running")}); }
+            else {
+                tapePath_ = *ask;
+                tape(Tape::Buffer);
+                send(osc::encode({QStringLiteral("/b_alloc"), {kTapeBuffer, kTapeFrames, qint32(2)}}));
+            }
+        }
+        if (end && step_ == Step::Up) endTape();
         if (r.drop) {
             if (r.why.isEmpty() || panicking_) finish(ServerState::Offline, {});
             else finish(ServerState::Fault, r.why);
@@ -272,6 +358,7 @@ void ScBackend::pump(qint64 now) {
         send(osc::encode({QStringLiteral("/status"), {}}));
     }
     if (step_ == Step::Up) reap(now);
+    if (step_ == Step::Up) pumpTape(now);
 }
 
 bool ScBackend::ready() const { return simulate_ || (step_ == Step::Up && !panicking_ && nextNode_ < 2000000000); }
@@ -313,6 +400,8 @@ void ScBackend::panic(qint64 now) {
     }
     panicking_ = true;
     send(osc::encode({QStringLiteral("/n_set"), {qint32(102), QStringLiteral("gain"), 0.0f}}));
+    if (step_ != Step::Up) return;
+    endTape();
     if (step_ != Step::Up) return;
     stopping_ = false;
     stop(now);

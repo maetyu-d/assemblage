@@ -1,30 +1,48 @@
 #include "ui/window.h"
 #include "core/examples.h"
+#include "sc/wav.h"
+#include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSaveFile>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QStatusBar>
+#include <QStyle>
 #include <QStyleHints>
+#include <QUrl>
 #include <QToolBar>
 #include <QVBoxLayout>
 
 namespace turnings {
 
+// Today by the time, and before that by the day as well.
+static QString whenOf(const QDateTime &t) {
+    const QLocale l;
+    return t.date() == QDate::currentDate() ? QStringLiteral("today at ") + l.toString(t.time(), QLocale::ShortFormat)
+                                            : QStringLiteral("on %1 at %2").arg(l.toString(t.date(), QStringLiteral("d MMMM")), l.toString(t.time(), QLocale::ShortFormat));
+}
+
+static QSettings settings(const Paths &p) { return QSettings(p.data + QStringLiteral("/turnings.ini"), QSettings::IniFormat); }
+
 Paths standardPaths() {
     const QDir app(QCoreApplication::applicationDirPath());
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), music = QStandardPaths::writableLocation(QStandardPaths::MusicLocation) + QStringLiteral("/Turnings");
 #ifdef Q_OS_MACOS
-    return {app.absoluteFilePath(QStringLiteral("../Resources/synthdefs"))};
+    return {app.absoluteFilePath(QStringLiteral("../Resources/synthdefs")), data, music};
 #else
-    return {app.absoluteFilePath(QStringLiteral("synthdefs"))};
+    return {app.absoluteFilePath(QStringLiteral("synthdefs")), data, music};
 #endif
 }
 
-Window::Window(const Paths &paths, QWidget *parent) : QMainWindow(parent), paths_(paths) {
+Window::Window(const Paths &paths, QWidget *parent) : QMainWindow(parent), paths_(paths), keeper_(paths.data.isEmpty() ? QString() : paths.data + QStringLiteral("/unsaved")) {
     Registry reg;
     QStringList problems;
     reg.loadDirectory(paths.synthdefs, &problems, true);
@@ -52,7 +70,8 @@ Window::Window(const Paths &paths, QWidget *parent) : QMainWindow(parent), paths
     bar->setStyleSheet(QStringLiteral(
         "QToolBar{background:#1a1a1a;border:none;spacing:8px;padding:0}QToolBar::separator{width:0}"
         "QToolButton{color:#eee;background:transparent;border:none;padding:7px 12px;font-size:13px}QToolButton:hover{background:#333}QToolButton:focus{border:1px solid #fff}"
-        "QToolButton#run{background:#FF9000;color:#000;font-weight:600}QToolButton#panic{color:#ff6a5e;font-weight:600}"));
+        "QToolButton#run{background:#FF9000;color:#000;font-weight:600}QToolButton#panic{color:#ff6a5e;font-weight:600}"
+        "QToolButton#record[on=\"true\"]{background:#c62828;color:#fff;font-weight:600}QToolButton#record[on=\"soon\"]{color:#ff6a5e;font-weight:600}"));
     bar->setMovable(false);
     bar->setToolButtonStyle(Qt::ToolButtonTextOnly);
     run_ = new QToolButton;
@@ -62,6 +81,13 @@ Window::Window(const Paths &paths, QWidget *parent) : QMainWindow(parent), paths
     run_->setToolTip(QStringLiteral("Start or stop the floor turning (Space)"));
     connect(run_, &QToolButton::clicked, this, [this] { running() || starting_ ? stop() : play(); });
     bar->addWidget(run_);
+    record_ = new QToolButton;
+    record_->setObjectName(QStringLiteral("record"));
+    record_->setMinimumWidth(130);                  // for the longest of what it says, so that nothing beside it moves
+    record_->setToolTip(QStringLiteral("Record what is heard to a sound file (Shift+Cmd+R)"));
+    connect(record_, &QToolButton::clicked, this, &Window::record);
+    bar->addWidget(record_);
+    connect(&tapeLook_, &QTimer::timeout, this, &Window::showTape);
     bar->addSeparator();
     bpm_ = new Tempo;
     bpm_->setRange(20, 300);
@@ -110,6 +136,10 @@ Window::Window(const Paths &paths, QWidget *parent) : QMainWindow(parent), paths
     connect(canvas, &Canvas::runAsked, this, [this] { running() || starting_ ? stop() : play(); });
     connect(canvas, &Canvas::blockChanged, this, [this] { said_->setText(idle()); });
     connect(canvas, &Canvas::benchAsked, this, [this] { if (canvas->bare()) toggleControls(); bench->take(); });
+    connect(canvas, &Canvas::rackAsked, this, [this] { foldRack(!canvas->folded()); });
+    if (keeper_.on()) canvas->setFolded(settings(paths_).value(QStringLiteral("rack")).toString() == QStringLiteral("folded"));
+    connect(canvas, &Canvas::backgroundAsked, this, [this] { setBackground(!canvas->scene().gallery()); });
+    if (keeper_.on()) canvas->setGallery(settings(paths_).value(QStringLiteral("background")).toString() == QStringLiteral("gallery"));
     connect(canvas, &Canvas::controlsAsked, this, &Window::toggleControls);
     connect(canvas, &Canvas::said, this, [this](const QString &t) { said_->setText(t.isEmpty() ? idle() : t); });
     connect(canvas, &Canvas::changed, this, [this] {
@@ -122,6 +152,7 @@ Window::Window(const Paths &paths, QWidget *parent) : QMainWindow(parent), paths
         if (!fault.isEmpty()) { starting_ = false; notice_ = fault; said_->setText(fault); }
         if (running()) starting_ = false;
         if (starting_) tryStart();
+        else if (!running()) endTape();                 // a recording ends with the floor
         showStatus();
         counter->refresh();
         canvas->update();
@@ -132,7 +163,10 @@ Window::Window(const Paths &paths, QWidget *parent) : QMainWindow(parent), paths
         showStatus();
     });
 
+    connect(server_.get(), &Server::taped, this, &Window::taped);
+
     buildMenus();
+    showTape();
     player_->start(QThread::TimeCriticalPriority);
     if (!problems.isEmpty()) notice_ = QStringLiteral("Some instruments could not be loaded: ") + problems.join(QStringLiteral("; "));
     if (findScsynth().isEmpty()) notice_ = QStringLiteral("SuperCollider was not found, so this is a silent simulation. Install it for sound");
@@ -171,6 +205,17 @@ void Window::toggleControls() {
     canvas->setFocus();
 }
 
+void Window::foldRack(bool on) {
+    canvas->setFolded(on);
+    arrange();
+    if (keeper_.on()) settings(paths_).setValue(QStringLiteral("rack"), on ? QStringLiteral("folded") : QStringLiteral("open"));
+}
+
+void Window::setBackground(bool gallery) {
+    canvas->setGallery(gallery);
+    if (keeper_.on()) settings(paths_).setValue(QStringLiteral("background"), gallery ? QStringLiteral("gallery") : QStringLiteral("land"));
+}
+
 // What the line along the bottom says when nothing is pointed at.
 QString Window::idle() const {
     if (!notice_.isEmpty()) return notice_;
@@ -180,8 +225,10 @@ QString Window::idle() const {
 }
 
 Window::~Window() {
+    if (keeper_.on()) autosave();        // when it was told to end without being closed
     player_.reset();        // says goodbye to the server
     server_.reset();        // and this reaps it
+    if (tape_ >= Tape::Opening && QFile::exists(tapePath_)) mendWav(tapePath_);
 }
 
 void Window::buildMenus() {
@@ -189,6 +236,7 @@ void Window::buildMenus() {
     file->addAction(QStringLiteral("&New"), QKeySequence::New, this, [this] {
         if (!mayDiscard()) return;
         stop();
+        leavePiece();
         Document d;
         d.stand({}, 0, 0, true);
         canvas->setDocument(d);
@@ -198,12 +246,22 @@ void Window::buildMenus() {
     });
     file->addAction(QStringLiteral("&Open…"), QKeySequence::Open, this, [this] {
         if (!mayDiscard()) return;
-        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Open"), {}, QStringLiteral("Turnings (*.turnings)"));
+        const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Open"), QFileInfo(suggested(false)).absolutePath(), QStringLiteral("Turnings (*.turnings)"));
         if (!f.isEmpty()) openFile(f);
     });
     QMenu *ex = file->addMenu(QStringLiteral("Open &Example"));
     for (const Example &e : examples())
         ex->addAction(QString::fromUtf8(e.title), this, [this, key = QString::fromLatin1(e.key)] { if (mayDiscard()) openExample(key); });
+    if (keeper_.on()) {
+        QMenu *kept = file->addMenu(QStringLiteral("Open &Unsaved Work"));
+        kept->setObjectName(QStringLiteral("unsaved"));
+        connect(file, &QMenu::aboutToShow, kept, [this, kept] {
+            kept->clear();
+            for (const Keeper::Kept &k : keeper_.others())
+                kept->addAction(QStringLiteral("%1, %2").arg(QString(k.title).replace(u'&', QStringLiteral("&&")), whenOf(k.when)), this, [this, k] { if (mayDiscard()) recover(k); });
+            kept->setEnabled(!kept->isEmpty());
+        });
+    }
     file->addSeparator();
     file->addAction(QStringLiteral("&Save"), QKeySequence::Save, this, [this] { save(false); });
     file->addAction(QStringLiteral("Save &As…"), QKeySequence::SaveAs, this, [this] { save(true); });
@@ -250,7 +308,14 @@ void Window::buildMenus() {
     view->addAction(QStringLiteral("Zoom &In"), QKeySequence::ZoomIn, canvas, [this] { canvas->zoomBy(1.25); });
     view->addAction(QStringLiteral("Zoom &Out"), QKeySequence::ZoomOut, canvas, [this] { canvas->zoomBy(0.8); });
     view->addAction(QStringLiteral("Stand on &Level Ground"), canvas, &Canvas::levelGround);
+    view->addAction(QStringLiteral("Show or Hide the &Rack"), this, [this] { if (canvas->bare()) toggleControls(); else foldRack(!canvas->folded()); });
     view->addAction(QStringLiteral("Show or &Hide Controls"), this, &Window::toggleControls);
+    QMenu *behind = view->addMenu(QStringLiteral("&Background"));
+    auto *either = new QActionGroup(behind);
+    QAction *land = behind->addAction(QStringLiteral("&Sky and Land"), this, [this] { setBackground(false); }), *gallery = behind->addAction(QStringLiteral("White &Gallery"), this, [this] { setBackground(true); });
+    gallery->setObjectName(QStringLiteral("gallery"));
+    for (QAction *a : {land, gallery}) { a->setCheckable(true); either->addAction(a); }
+    connect(view, &QMenu::aboutToShow, this, [this, land, gallery] { (canvas->scene().gallery() ? gallery : land)->setChecked(true); });
     view->addSeparator();
     QAction *labels = view->addAction(QStringLiteral("&Words Beside Parts"));
     labels->setCheckable(true);
@@ -265,6 +330,10 @@ void Window::buildMenus() {
     QAction *run = sound->addAction(QStringLiteral("&Run or Stop"), QKeySequence(Qt::Key_Space), this, [this] { running() || starting_ ? stop() : play(); });
     run->setShortcutContext(Qt::WindowShortcut);
     sound->addAction(QStringLiteral("&Panic"), this, &Window::panic);
+    QAction *rec = sound->addAction(QStringLiteral("Re&cord"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R), this, &Window::record);
+    rec->setObjectName(QStringLiteral("recording"));
+    connect(sound, &QMenu::aboutToShow, rec, [this, rec] { rec->setText(tape_ == Tape::Off || tape_ == Tape::Ending ? QStringLiteral("Re&cord") : tape_ == Tape::Waiting ? QStringLiteral("Do Not Re&cord") : QStringLiteral("End the Re&cording")); });
+    sound->addAction(QStringLiteral("Show Recor&dings"), this, [this] { QDir().mkpath(recordings()); QDesktopServices::openUrl(QUrl::fromLocalFile(recordings())); });
     sound->addSeparator();
     QAction *sim = sound->addAction(QStringLiteral("&Silent Simulation"));
     sim->setCheckable(true);
@@ -342,11 +411,99 @@ void Window::play() {
 void Window::tryStart() {
     if (!starting_ || player_->state() != Player::State::Stopped) return;
     if (!simulating() && server_->info().state != ServerState::Ready) return;
+    if (tape_ == Tape::Waiting) openTape();                 // that runs before the first note is played
+    if (tape_ == Tape::Opening) return;
     player_->play();
+}
+
+// ---- Recording
+
+QString Window::recordings() const { return paths_.recordings.isEmpty() ? standardPaths().recordings : paths_.recordings; }
+
+void Window::record() {
+    if (tape_ == Tape::Ending) return;
+    if (tape_ == Tape::Waiting) { tape_ = Tape::Off; said_->setText(idle()); }
+    else if (tape_ != Tape::Off) endTape();
+    else if (simulating()) said_->setText(QStringLiteral("The silent simulation makes no sound, so there is nothing to record"));
+    else {
+        tape_ = Tape::Waiting;
+        if (running()) openTape();
+        else if (!starting_) said_->setText(QStringLiteral("The recording begins with Run, and ends with Stop"));
+    }
+    showTape();
+}
+
+void Window::openTape() {
+    QString name = title_;
+    name.replace(u'/', u'-').replace(u':', u'-');
+    const QString stem = QDir(recordings()).filePath(name.left(100) + QDateTime::currentDateTime().toString(QStringLiteral(" yyyy-MM-dd HH.mm.ss")));
+    tapePath_ = stem + QStringLiteral(".wav");
+    for (int i = 2; QFile::exists(tapePath_); ++i) tapePath_ = QStringLiteral("%1 %2.wav").arg(stem).arg(i);
+    if (simulating() || !QDir().mkpath(recordings())) {
+        taped({Taped::Failed, tapePath_, simulating() ? QStringLiteral("the simulation is silent") : QStringLiteral("the folder %1 cannot be made").arg(recordings())});
+        return;
+    }
+    tape_ = Tape::Opening;
+    server_->record(tapePath_);
+    showTape();
+}
+
+void Window::endTape() {
+    if (tape_ != Tape::Opening && tape_ != Tape::Rolling) return;
+    tape_ = Tape::Ending;
+    server_->endRecording();
+    showTape();
+}
+
+static QString clock(double seconds) { return QStringLiteral("%1:%2").arg(int(seconds) / 60).arg(int(seconds) % 60, 2, 10, QLatin1Char('0')); }
+
+void Window::taped(const Taped &t) {
+    const bool wanted = tape_ == Tape::Opening;
+    switch (t.what) {
+    case Taped::Rolling:
+        if (wanted) tape_ = Tape::Rolling;
+        tapeSince_.start();
+        tapeSize_ = tapeGrew_ = 0;
+        break;
+    case Taped::Failed:
+        tape_ = Tape::Off;
+        notice_ = QStringLiteral("It could not be recorded: %1").arg(t.why);
+        said_->setText(notice_);
+        break;
+    case Taped::Done:
+    case Taped::Cut: {
+        tape_ = Tape::Off;
+        const bool good = mendWav(t.path);
+        const auto w = readWav(t.path);
+        said_->setText(good && w ? QStringLiteral("Recorded %1 to %2. Sound, Show Recordings opens the folder").arg(clock(w->seconds()), QFileInfo(t.path).fileName())
+                                 : QStringLiteral("The recording ended before anything was written"));
+        break;
+    }
+    }
+    showTape();
+    if (wanted && starting_) tryStart();                    // the floor has waited for it, and goes on without it if it failed
+}
+
+void Window::showTape() {
+    const bool on = tape_ == Tape::Rolling || tape_ == Tape::Opening;
+    if (tape_ == Tape::Rolling) {
+        const qint64 size = QFileInfo(tapePath_).size(), t = tapeSince_.elapsed();
+        if (size != tapeSize_) { tapeSize_ = size; tapeGrew_ = t; }
+        else if (t - tapeGrew_ > 5000) said_->setText(QStringLiteral("Nothing more is being written to the recording. Is the disk full?"));
+    }
+    record_->setText(tape_ == Tape::Waiting ? QStringLiteral("●  Waits for Run") : tape_ == Tape::Rolling ? QStringLiteral("■  ") + clock(double(tapeSince_.elapsed()) / 1000) : on ? QStringLiteral("●  0:00") : QStringLiteral("●  Record"));
+    record_->setEnabled(tape_ != Tape::Ending);
+    if (const QString look = on ? QStringLiteral("true") : tape_ == Tape::Waiting ? QStringLiteral("soon") : QString(); record_->property("on").toString() != look) {
+        record_->setProperty("on", look);
+        record_->style()->unpolish(record_);
+        record_->style()->polish(record_);
+    }
+    if (tape_ == Tape::Rolling) tapeLook_.start(250); else tapeLook_.stop();
 }
 
 void Window::stop() {
     starting_ = false;
+    endTape();
     player_->halt();
     showStatus();
 }
@@ -362,6 +519,7 @@ void Window::openExample(const QString &key) {
     for (const Example &e : examples())
         if (key == QLatin1String(e.key)) {
             stop();
+            leavePiece();
             canvas->setDocument(e.make());
             path_.clear();
             title_ = QString::fromUtf8(e.title);
@@ -380,9 +538,13 @@ bool Window::openFile(const QString &path) {
         return false;
     }
     stop();
-    canvas->setDocument(std::move(*d));
+    leavePiece();
     path_ = path;
     title_ = QFileInfo(path).completeBaseName();
+    // The files of the examples are opened as the menu opens them, so that Save asks for a name and does not write over them.
+    for (const Example &e : examples())
+        if (title_.endsWith(u'-' + QString::fromLatin1(e.key)) && title_.at(0).isDigit() && toJson(*d) == toJson(e.make())) { path_.clear(); title_ = QString::fromUtf8(e.title); break; }
+    canvas->setDocument(std::move(*d));
     retitle();
     return true;
 }
@@ -395,30 +557,124 @@ bool Window::saveTo(const QString &path) {
     }
     path_ = path;
     title_ = QFileInfo(path).completeBaseName();
+    near_.clear();
     canvas->setSaved();
+    keeper_.drop();
+    kept_.reset();
+    if (keeper_.on()) settings(paths_).setValue(QStringLiteral("folder"), QFileInfo(path).absolutePath());
     retitle();
+    said_->setText(QStringLiteral("Saved %1").arg(QFileInfo(path).fileName()));
     return true;
+}
+
+// Beside where the piece came from, or in the folder that was last saved in, or in Documents.
+QString Window::suggested(bool as) const {
+    if (!path_.isEmpty() && !as) return path_;
+    if (const QString from = path_.isEmpty() ? near_ : path_; !from.isEmpty() && QFileInfo(from).dir().exists()) return from;
+    QString folder = keeper_.on() ? settings(paths_).value(QStringLiteral("folder")).toString() : QString();
+    if (folder.isEmpty() || !QDir(folder).exists()) folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QString name = title_;
+    name.replace(u'/', u'-').replace(u':', u'-');
+    return QDir(folder).filePath(name + QStringLiteral(".turnings"));
+}
+
+// ---- Copies of what is not saved
+
+void Window::autosave() {
+    if (!keeper_.on()) return;
+    if (!canvas->modified()) { keeper_.drop(); kept_.reset(); return; }          // undone, or saved
+    if (kept_ && *kept_ == canvas->document()) return;
+    kept_ = canvas->document();
+    keeper_.keep(toJson(*kept_), title_, path_.isEmpty() ? near_ : path_, [this](const QString &why) {
+        if (!why.isEmpty()) QMetaObject::invokeMethod(this, [this, why] {
+            kept_.reset();                              // it is tried again
+            said_->setText(QStringLiteral("No copy could be kept of this piece, so save it: %1").arg(why));
+        });
+    });
+}
+
+void Window::leavePiece() {
+    if (canvas->modified()) { autosave(); keeper_.letGo(); }
+    else keeper_.drop();
+    kept_.reset();
+    near_.clear();
+}
+
+bool Window::recover(const Keeper::Kept &k) {
+    for (const QString &copy : k.copies) {
+        QFile f(copy);
+        if (!f.open(QIODevice::ReadOnly)) continue;
+        std::optional<Document> d = fromJson(f.read(4 * 1024 * 1024 + 1), nullptr);
+        if (!d) continue;                               // the one before it, then
+        stop();
+        leavePiece();
+        canvas->setDocument(std::move(*d));
+        canvas->setSaved(false);
+        path_.clear();
+        near_ = k.path;
+        title_ = k.title;
+        retitle();
+        // It has a copy of its own before the old ones go.
+        autosave();
+        keeper_.settle();
+        QCoreApplication::sendPostedEvents(this, QEvent::MetaCall);
+        if (kept_) Keeper::remove(k);
+        if (kept_) said_->setText(QStringLiteral("This is %1 as it was %2. It is not saved yet").arg(title_, whenOf(k.when)));
+        return true;
+    }
+    QMessageBox::warning(this, QStringLiteral("Open"), QStringLiteral("The copy of %1 cannot be read.").arg(k.title));
+    return false;
+}
+
+void Window::begin(const QString &file) {
+    connect(&keepEvery_, &QTimer::timeout, this, &Window::autosave);
+    keepEvery_.start(15000);
+    QList<Keeper::Kept> lost = keeper_.others();
+    lost.removeIf([](const Keeper::Kept &k) { return k.closed; });
+    const bool opened = !file.isEmpty() && openFile(file);
+    if (lost.isEmpty()) return;
+    if (opened) {                                       // that was asked for, so this only says where the other is
+        said_->setText(QStringLiteral("Turnings stopped short last time. What was not saved is in File, Open Unsaved Work"));
+        return;
+    }
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Turnings"), QStringLiteral("Open the piece that was not saved?"), QMessageBox::NoButton, this);
+    box.setInformativeText(QStringLiteral("Turnings stopped short last time. It has %1 as it was %2.%3 If not now, it stays in File, Open Unsaved Work.")
+        .arg(lost[0].title, whenOf(lost[0].when), lost.size() > 1 ? QStringLiteral(" There are %1 more.").arg(lost.size() - 1) : QString()));
+    QPushButton *yes = box.addButton(QStringLiteral("Open It"), QMessageBox::AcceptRole);
+    box.addButton(QStringLiteral("Not Now"), QMessageBox::RejectRole);
+    box.setDefaultButton(yes);
+    box.exec();
+    for (const Keeper::Kept &k : std::as_const(lost)) Keeper::close(k);          // it asks once
+    if (box.clickedButton() == yes) recover(lost[0]);
 }
 
 bool Window::save(bool as) {
     QString path = path_;
     if (as || path.isEmpty()) {
-        path = QFileDialog::getSaveFileName(this, QStringLiteral("Save"), title_ + QStringLiteral(".turnings"), QStringLiteral("Turnings (*.turnings)"));
-        if (path.isEmpty()) return false;
+        QFileDialog ask(this, QStringLiteral("Save"), QFileInfo(suggested(as)).absolutePath(), QStringLiteral("Turnings (*.turnings)"));
+        ask.setAcceptMode(QFileDialog::AcceptSave);
+        ask.setDefaultSuffix(QStringLiteral("turnings"));       // put on before it looks whether there is such a file already
+        ask.selectFile(QFileInfo(suggested(as)).fileName());
+        if (!ask.exec() || ask.selectedFiles().isEmpty()) return false;
+        path = ask.selectedFiles().constFirst();
     }
     return saveTo(path);
 }
 
 bool Window::mayDiscard() {
     if (!canvas->modified()) return true;
-    const auto answer = QMessageBox::question(this, QStringLiteral("Turnings"), QStringLiteral("Save the changes to %1 first?").arg(title_),
-                                              QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Turnings"), QStringLiteral("Save the changes to %1 first?").arg(title_), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    if (keeper_.on()) box.setInformativeText(QStringLiteral("If you do not, a copy stays for a while in File, Open Unsaved Work."));
+    box.setDefaultButton(QMessageBox::Save);
+    const int answer = box.exec();
     return answer == QMessageBox::Discard || (answer == QMessageBox::Save && save(false));
 }
 
 void Window::closeEvent(QCloseEvent *ev) {
     if (!mayDiscard()) { ev->ignore(); return; }
     stop();
+    leavePiece();
+    canvas->setSaved();                                 // there is nothing more to keep
     ev->accept();
 }
 

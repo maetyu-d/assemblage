@@ -297,6 +297,8 @@ QList<Canvas::Action> Canvas::actions(std::optional<QPointF> pointer) {
     add("level", QStringLiteral("Stand on Level Ground"), "G", std::any_of(doc_.sculptures.begin(), doc_.sculptures.end(), [](const Sculpture &q) { return q.foot; }), [this] { levelGround(); });
     if (!p && !s) {
         add("round", QStringLiteral("Flip Everything Front On or Side On"), "R", !doc_.sculptures.empty(), [this] { faceSelected(); });
+        add("background", scene_.gallery() ? QStringLiteral("Show the Sky and Land") : QStringLiteral("Show the White Gallery"), "B", true, [this] { Q_EMIT backgroundAsked(); });
+        add("rack", folded_ ? QStringLiteral("Show the Rack") : QStringLiteral("Hide the Rack"), "Shift+H", !bare_, [this] { Q_EMIT rackAsked(); });
         add("chrome", bare_ ? QStringLiteral("Show Controls") : QStringLiteral("Hide Controls"), "H", true, [this] { Q_EMIT controlsAsked(); });
         line();
         add("undo", QStringLiteral("Undo"), "", canUndo(), [this] { undo(); });

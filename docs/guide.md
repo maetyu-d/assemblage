@@ -47,6 +47,10 @@ The colours are the ones Totems uses for the same jobs. Teal is rhythm: gears. G
 
 The sculptures stand on Totems' land, under its sky. The ground comes up to meet each foot, and what stands there throws its shadow on it, flat. The hour goes with how loud the music is: dawn when it is quiet or stopped, then day, dusk, and night at its loudest. The sun crosses the sky as that changes, and the moon comes up as it sets. It keeps time with the tempo, and never takes less than twenty turns to go from dawn to night. When you stop, it goes back to dawn.
 
+### The white gallery
+
+Press **B**, or choose **View > Background > White Gallery** or the same from the menu on open floor, to show the sculptures in a white gallery instead, and **B** again to go back. Each foot stands on a white plinth, as high as the foot is, and what stands there throws its shadow on the wall behind it. The light follows the music here too: cool while it is quiet, bright as it grows, and warm and lower at its loudest, with the daylight from the windows crossing the wall. Turnings remembers which of the two you chose.
+
 ### Round parts
 
 Select a drum, a cam or a gear and press **R**, or tick **round** on the bench, and it is drawn as a circle that turns facing you. Select a foot first to do its whole sculpture, or a yoke or a casting to do everything in it. With nothing selected, R does everything on the floor. If circles would stand taller than the window, the view draws back to keep them all in sight, and returns when you flip back. It plays the same notes either way.
@@ -93,6 +97,7 @@ A cam with 1 : 4 beside it turns once for every four turns below it, so a cam of
 | Move a part | Drag it. Everything it holds up comes too |
 | Move one part alone | Shift-drag. The rest drops down |
 | Copy | Alt-drag, or Cmd+D |
+| Fold the rack away | Click the arrows at its top right, or press Shift+H. It leaves a strip down the side: click that to bring it back, or drop a part there to take it away. Turnings remembers which you chose |
 | Take a part away | Drag it back to the rack, or select it and press Backspace |
 | Plug a peg in | Click an empty hole |
 | Change a peg | Click it: longer, then shorter, then out. For any of twelve lengths, drag it on the bench |
@@ -116,7 +121,7 @@ A cam with 1 : 4 beside it turns once for every four turns below it, so a cam of
 | Change a block of code where it stands | Double-click it, or select it and press Enter |
 | Move a part, or a whole storey by its landing, up or down | Alt with the up and down arrows |
 | Pan and zoom | Drag the floor, scroll with two fingers, pinch. A mouse wheel zooms |
-| See everything | **Fit**, in the bottom right corner, or Cmd+0 |
+| See everything | **Fit**, in the bottom right corner, or Cmd+0. The window opens filling the screen with everything in view, and keeps it in view as you resize it until you pan or zoom |
 | Come near a stack | Double-click it, or select it or a part of it and press F |
 | Move about when near | Drag the map in the corner |
 | Name a stack | Select its foot, and type a name on the bench |
@@ -147,10 +152,13 @@ As in Totems, the floor can be worked without the rack. **Right-click open floor
 | A | Put the brake on or take it off. Under loose parts, put a foot |
 | R | Flip between side on, with the rim rolled out, and front on, as a circle. It does the selected drum, cam or gear, everything on a selected foot, yoke or casting, or the whole floor when nothing is selected |
 | G | Stand every foot on level ground |
+| B | Change the background between the sky and land and the white gallery |
 | I J K L | Move about the floor. With Shift, further |
 | = and -, 0, F | Nearer, further, everything, and near what is selected |
 | M | The menu |
 | Cmd+T | The tempo |
+| Shift+Cmd+R | Record, or end the recording |
+| Shift+H | Fold the rack of parts away, or bring it back |
 | H | Hide the bars, the rack, the bench and the map, or bring them back |
 
 **Blocks.** Click a block of a totem's code to select it, or click the totem's edge for the whole totem. Enter types over a number or a name there on the totem. A name that is changed where it is given changes wherever it is used, on the totems above as well. On a sound or an empty place Enter opens a list, and on a form it adds to it, or goes to the first empty place in it.
@@ -160,6 +168,22 @@ As in Totems, the floor can be worked without the rack. **Right-click open floor
 **Putting a block down with the keys.** After X, the arrows choose a block on any totem, and Tab goes round the places by it: inside, in place of it, after, before, and on the floor beside its totem. Places where it cannot go are left out. The line at the bottom says what Enter will do.
 
 While you carry a part, bars show where it can go, and the line at the bottom says what letting go will do.
+
+### Saving, and what is kept anyway
+
+**Cmd+S** saves. A new piece is offered a place in Documents, or in the folder you last saved in. An example asks for a name of its own, so the original stays as it was, even when it was opened from its file.
+
+Every 15 seconds Turnings also keeps a copy of a piece that has changed since it was saved. If it stops short, it offers you that piece the next time it opens. If you close a piece without saving and wish you had not, look in **File, Open Unsaved Work**: the last ten are there. A piece you get back from there is not in a file until you save it. Each window keeps its own, so several can be open at once.
+
+### Recording
+
+Press **Record**, or **Shift+Cmd+R**, to keep what you play as a sound file.
+
+- **While the floor stands still** it waits, and begins with Run, just ahead of the first note.
+- **While the floor turns** it begins at once.
+- **To end it** press the button again, and the floor goes on turning, or press Stop. The button counts the time.
+
+Each recording is a new WAV file, stereo and 24-bit, in the **Turnings** folder in your Music folder, named after the piece and the moment it began. **Sound, Show Recordings** opens the folder. The sound server writes the file from exactly what it plays, so what you do on the floor meanwhile cannot disturb it. Panic closes the file before it ends the sound. The silent simulation has nothing to record.
 
 ### Near and far
 

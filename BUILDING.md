@@ -40,7 +40,7 @@ On this Mac ctest is not on the PATH. It is in `~/.local/opt/cmake/CMake.app/Con
 | `src/run` | The player: turns the floor and sends each pluck ahead of time |
 | `src/sc` | OSC, the scsynth connection and child process, the instrument registry. Taken from Totems |
 | `src/ui` | Drawing, the floor, the bench, the window. `view.cpp` is what is seen from near and far: names, words, belts in the ground, what sounds. `navigator.cpp` is the map and the zoom buttons, `transport.cpp` the tempo and the count of beats |
-| `synthdefs` | Source, manifests and compiled instruments. Taken from Totems |
+| `synthdefs` | Source, manifests and compiled instruments, taken from Totems, and the recorder |
 | `examples` | The twenty-eight pieces as files, written by `make_examples` |
 | `tests` | Mechanism, window and sound tests, and four tools |
 
@@ -56,7 +56,7 @@ plays a piece offline through scsynth for that many turns and prints its levels.
 QT_QPA_PLATFORM=offscreen build/dev/tests/shot out.png clockwork 2.66 select 12
 ~~~
 
-draws the window to a picture with the floor turned that far. `shot out.png PIECE TURNS block FROM TO DY` draws one with a block of a totem in the hand, and `menu X Y` or `new X Y` one with the menu of that place or the list for a new totem open. `keys tdde` presses keys first: `d`, `u`, `l` and `r` for the arrows, `t` for Tab, `e` for Enter and `x` to pick up.
+draws the window to a picture with the floor turned that far. `shot out.png PIECE TURNS block FROM TO DY` draws one with a block of a totem in the hand, and `menu X Y` or `new X Y` one with the menu of that place or the list for a new totem open. `keys tdde` presses keys first: `d`, `u`, `l` and `r` for the arrows, `t` for Tab, `e` for Enter and `x` to pick up. With `GALLERY=1` in the environment, `shot` and `frames` use the white gallery.
 
 ~~~sh
 build/dev/tests/make_examples examples

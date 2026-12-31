@@ -1,6 +1,7 @@
 // Measures how smoothly the window draws while a piece runs silently: frames PIECE [seconds] [OUT.png] [block]
 // NEAR=N in the environment comes near its Nth stack first, with the map open.
 // FLIP=1 sees everything front on.
+// KEEP=1 keeps a copy of the piece twice a second all the while, and tells the longest that it held up the drawing.
 // With block, a block is held in the hand all the while, over a totem with 1,800 letters of code.
 // Prints how many times a second the floor was painted, how even the gaps were, and what each painting cost.
 #include "ui/window.h"
@@ -20,15 +21,18 @@ struct Watch : QObject {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     if (argc < 2) return 2;
-    Window w({QStringLiteral(DEFS_DIR)});
+    QTemporaryDir kept;
+    const bool keep = qEnvironmentVariableIsSet("KEEP");
+    Window w({QStringLiteral(DEFS_DIR), keep ? kept.path() : QString()});
     w.setSimulate(true);
     w.resize(1280, 800);
-    w.show();
+    if (qEnvironmentVariableIsSet("FULL")) w.showMaximized(); else w.show();
     const QString piece = QString::fromLocal8Bit(argv[1]);                 // a .turnings file, or the key of a piece
     if (!piece.endsWith(QStringLiteral(".turnings"))) w.openExample(piece);
     else if (!w.openFile(piece)) return 1;
     QTest::qWait(500);
     if (qEnvironmentVariableIsSet("FLIP")) w.canvas->faceSelected();             // everything front on, if any of it was not
+    if (qEnvironmentVariableIsSet("GALLERY")) w.canvas->setGallery(true);
     PartId longOne = 0;
     if (argc > 4) w.canvas->edit([&](Document &d) {
         QString code;
@@ -56,6 +60,19 @@ int main(int argc, char **argv) {
         w.canvas->select(w.canvas->document().sculptures.at(size_t(qEnvironmentVariableIntValue("NEAR"))).id);
         w.canvas->frameSelected();
     }
+    QTimer copying;
+    double held = 0;
+    if (keep) {
+        w.canvas->setSaved(false);
+        QObject::connect(&copying, &QTimer::timeout, w.canvas, [&] {
+            w.canvas->edit([](Document &d) { d.bpm = d.bpm == 120 ? 121 : 120; return true; });
+            QElapsedTimer t;
+            t.start();
+            w.autosave();
+            held = std::max(held, double(t.nsecsElapsed()) / 1e6);
+        });
+        copying.start(500);
+    }
     Watch watch;
     watch.clock.start();
     w.canvas->installEventFilter(&watch);
@@ -76,6 +93,7 @@ int main(int argc, char **argv) {
     const double cost = double(t.nsecsElapsed()) / 1e8;
     printf("%s: display %.0f Hz, drawn %.1f times a second, gaps median %.1f ms, 95%% under %.1f ms, longest %.1f ms, one drawing %.2f ms\n", argv[1], w.screen()->refreshRate(),
            1000.0 * double(gaps.size()) / (watch.at.last() - watch.at.first()), gaps[gaps.size() / 2], gaps[gaps.size() * 95 / 100], gaps.last(), cost);
+    if (keep) printf("keeping a copy held it up for %.2f ms at most\n", held);
     w.stop();
     w.canvas->setSaved();
     return 0;

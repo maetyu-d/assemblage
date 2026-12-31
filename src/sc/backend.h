@@ -28,6 +28,10 @@ struct ServerInfo {
     QStringList overran;            // their definitions
 };
 
+// How a recording goes on. Cut: the server ended before it could close the file.
+struct Taped { enum What { Rolling, Done, Cut, Failed } what = Failed; QString path, why; };
+inline constexpr const char *kTapeDef = "turnings_record_v1";
+
 // Encodes one note. Exposed so tests and the offline renderer use exactly the live encoding.
 QByteArray encodeVoice(const PlayEvent &, qint32 node);
 QList<QByteArray> sessionSetup();   // group 100, voice group 101, master 102
@@ -40,11 +44,14 @@ public:
     // Any thread. Requests are picked up within a millisecond or two.
     void connectTo(quint16 port, const QList<DefFile> &defs, int session = 0);   // session names the child
     void drop(const QString &why);                 // the child died; empty = deliberate shutdown
+    void record(const QString &path);              // what goes out, from now on, into a new file. The server writes it
+    void endRecording();
     void setSimulate(bool on) { simulate_ = on; }
     bool simulating() const { return simulate_; }
 
     // Called on the scheduler thread.
     std::function<void(const ServerInfo &)> onInfo;
+    std::function<void(const Taped &)> onTape;
     std::function<void(int session)> onKill;       // that child must be terminated now
 
     void open() override;
@@ -73,6 +80,11 @@ private:
     void finish(ServerState, const QString &detail);
     void reap(qint64 now);
     void info(ServerState, const QString &detail = {});
+    enum class Tape { None, Buffer, File, Start, Rolling, Ending, Settling, Closing };       // Settling: its last samples are on their way to the disk
+    void tape(Tape, qint64 timeoutNs = 3000000000);
+    void taped(Taped::What, const QString &why = {});
+    void pumpTape(qint64 now);
+    void endTape();
 
     std::unique_ptr<QTcpSocket> socket_;
     osc::Deframer deframer_;
@@ -81,6 +93,13 @@ private:
 
     QMutex mail_;
     struct Request { bool connect = false, drop = false; quint16 port = 0; QList<DefFile> defs; QString why; int session = 0; } request_;
+
+    std::optional<QString> tapeAsked_;              // guarded by mail_, as is the next
+    bool tapeEnd_ = false;
+    Tape tape_ = Tape::None;
+    QString tapePath_;
+    qint64 tapeDeadline_ = 0;
+    bool endAfterTape_ = false;                     // panic waits this long for the file to be closed, and no longer than the server is given to live
 
     Step step_ = Step::None;
     quint16 port_ = 0;

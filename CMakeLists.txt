@@ -24,7 +24,7 @@ add_compile_definitions(QT_NO_CAST_TO_ASCII QT_NO_KEYWORDS)
 
 # The sound: the scsynth connection and instrument files, taken from Totems.
 add_library(turnings_sc STATIC
-  src/sc/osc.cpp src/sc/clock.cpp src/sc/registry.cpp src/sc/voice.cpp src/sc/backend.cpp src/sc/server.cpp)
+  src/sc/osc.cpp src/sc/clock.cpp src/sc/registry.cpp src/sc/voice.cpp src/sc/backend.cpp src/sc/wav.cpp src/sc/server.cpp)
 target_include_directories(turnings_sc PUBLIC src)
 target_link_libraries(turnings_sc PUBLIC Qt6::Core Qt6::Network)
 
@@ -35,7 +35,7 @@ target_link_libraries(turnings_core PUBLIC turnings_sc)
 
 option(TURNINGS_GUI "Build the desktop application" ON)
 if(TURNINGS_GUI)
-add_library(turnings_ui STATIC src/ui/solid.cpp src/ui/scene.cpp src/ui/canvas.cpp src/ui/view.cpp src/ui/blocks.cpp src/ui/actions.cpp src/ui/keys.cpp src/ui/navigator.cpp src/ui/transport.cpp src/ui/chooser.cpp src/ui/bench.cpp src/ui/window.cpp)
+add_library(turnings_ui STATIC src/ui/solid.cpp src/ui/scene.cpp src/ui/canvas.cpp src/ui/view.cpp src/ui/blocks.cpp src/ui/actions.cpp src/ui/keys.cpp src/ui/navigator.cpp src/ui/transport.cpp src/ui/chooser.cpp src/ui/bench.cpp src/ui/keep.cpp src/ui/window.cpp)
 target_link_libraries(turnings_ui PUBLIC turnings_core Qt6::Widgets)
 
 add_executable(Turnings MACOSX_BUNDLE WIN32 src/ui/main.cpp)

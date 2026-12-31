@@ -25,9 +25,9 @@ int main(int argc, char **argv) {
     QApplication::setApplicationName(QStringLiteral("Turnings"));
     QApplication::setApplicationVersion(QStringLiteral(TURNINGS_VERSION));
     turnings::Window w(turnings::standardPaths());
-    w.show();
+    w.showMaximized();                                      // it fills the screen, beside the Dock and the menu bar
     leaveCleanly();
     const QStringList args = QApplication::arguments();
-    if (args.size() > 1 && !args[1].startsWith(u'-')) w.openFile(args[1]);
+    w.begin(args.size() > 1 && !args[1].startsWith(u'-') ? args[1] : QString());
     return QApplication::exec();
 }

@@ -195,7 +195,7 @@ void Canvas::setDocument(Document d) {
     cancel();
     last_ = {};
     doc_ = std::move(d);
-    saved_ = doc_;
+    setSaved();
     undo_.clear();
     redo_.clear();
     lastKey_.clear();
@@ -609,6 +609,7 @@ static QPointF ringHandle(const Placed &pl) { return pl.part->round ? QPointF(-f
 Canvas::Hit Canvas::hitTest(QPointF screen) const {
     Hit hit;
     if (screen.x() < rack()) {
+        if (foldAt().contains(screen)) { hit.what = Hit::Fold; return hit; }
         for (int i = 0; i < tiles_.size(); ++i)
             if (tiles_[i].rect.contains(screen)) { hit.what = Hit::Tile; hit.tile = i; }
         return hit;
@@ -708,6 +709,10 @@ void Canvas::hover(QPointF screen) {
     case Hit::Block: setCursor(Qt::OpenHandCursor); Q_EMIT said(QStringLiteral("Drag to take this block out, onto any totem or the floor. With Alt, a copy. With Shift, the whole totem. N adds a new one")); break;
     case Hit::Empty: setCursor(Qt::PointingHandCursor); Q_EMIT said(QStringLiteral("An empty place. Click to choose what goes in it, or drop a block here")); break;
     case Hit::Belt: setCursor(Qt::OpenHandCursor); Q_EMIT said(QStringLiteral("A belt from %1. Drag it to another foot, or to open floor to take it off").arg(driverOf(h.sculpture))); break;
+    case Hit::Fold:
+        setCursor(Qt::PointingHandCursor);
+        Q_EMIT said(folded_ ? QStringLiteral("Click to bring the rack of parts back, or press Shift+H. A part dropped here is taken off the floor") : QStringLiteral("Click to fold the rack away, or press Shift+H"));
+        break;
     case Hit::Nothing: unsetCursor(); Q_EMIT said({}); break;
     }
 }
@@ -727,7 +732,9 @@ void Canvas::mousePressEvent(QMouseEvent *ev) {
     moved_ = false;
     pressed_ = ev->button() == Qt::MiddleButton ? Hit{} : hitTest(ev->position());
     endGesture();
+    foldClick_ = pressed_.what == Hit::Fold;
     switch (pressed_.what) {
+    case Hit::Fold: grab_ = Grab::None; Q_EMIT rackAsked(); hover(ev->position()); break;
     case Hit::Nothing: grab_ = Grab::Pan; break;
     case Hit::Width:
     case Hit::Height: {
@@ -1104,7 +1111,11 @@ void Canvas::keyPressEvent(QKeyEvent *ev) {
     case Qt::Key_R: if (!ev->isAutoRepeat()) faceSelected(); break;
     case Qt::Key_E: if (selected_) Q_EMIT benchAsked(); break;
     case Qt::Key_M: openMenuHere(); break;
-    case Qt::Key_H: Q_EMIT controlsAsked(); break;
+    case Qt::Key_H:
+        if (!shift) Q_EMIT controlsAsked();
+        else if (!bare_ && !ev->isAutoRepeat()) Q_EMIT rackAsked();
+        break;
+    case Qt::Key_B: if (!ev->isAutoRepeat()) Q_EMIT backgroundAsked(); break;
     default: QWidget::keyPressEvent(ev);
     }
 }
@@ -1185,6 +1196,7 @@ std::vector<Shade> Canvas::shades() const {
             const QPointF axis = e.origin + pl.at;
             if (pl.part->round) {
                 const QPointF c = axis - QPointF(0, form::centre(*pl.part));
+                if (scene_.gallery()) { out.push_back({QRectF(c.x() - pl.r, c.y() - pl.r, 2 * pl.r, 2 * pl.r), foot, true}); continue; }
                 constexpr int slices = 24;
                 for (int i = 0; i < slices; ++i) {
                     const double y = 2 * (i + 0.5) / slices - 1, half = pl.r * std::sqrt(1 - y * y);
@@ -1399,7 +1411,7 @@ void Canvas::drawEars(QPainter &p, qint64 now) {
                 }
                 const auto a = anims_.constFind(id);
                 const double lit = a == anims_.constEnd() ? 0 : std::max(0.0, 1 - double(now - a->struck) / (kFlashMs * kMs));
-                const QColor c = selected_ == g.part->id || selected_ == id ? paint::bright : paint::thread;
+                const QColor c = thread(selected_ == g.part->id || selected_ == id);
                 p.setPen(Qt::NoPen);
                 p.setBrush(c);
                 // Dots, as one lot of small squares, which swell as the drum sounds. This is drawn at every frame, and any pen along the whole line,
@@ -1469,7 +1481,7 @@ void Canvas::drawRewriting(QPainter &p) {
             const QPointF off = way.length() > 0 ? QPointF(-way.dy(), way.dx()) / way.length() * 26 : QPointF();        // each keeps to its own right, so they pass
             const auto along = [&](double k) { return way.pointAt(k) + off * std::sin(std::numbers::pi * k); };
             p.setPen(Qt::NoPen);
-            for (int h = 0; h <= hops; ++h) { p.setBrush(h <= whole ? paint::chalk : paint::guide); p.drawEllipse(along(double(h) / hops), 1.8, 1.8); }
+            for (int h = 0; h <= hops; ++h) { p.setBrush(h <= whole ? mark() : guide()); p.drawEllipse(along(double(h) / hops), 1.8, 1.8); }
             const QPointF here = along((whole + step) / hops) - QPointF(0, 12 * std::sin(std::numbers::pi * step));
             // The list, small: as many ridges as it has items, each as far out as it is large.
             QList<double> items;
@@ -1578,24 +1590,25 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
         if (pl.travel > 0 && !look.ghost) {
             // How low and how high it goes on its pole. The part above sits on the top line, and does not move.
             const double x = e.origin.x() + pl.at.x(), low = e.origin.y() + pl.at.y() + pl.ride, high = low - pl.travel - pl.h;
-            p.setPen(QPen(paint::guide, 0.8, Qt::DashLine));
+            p.setPen(QPen(guide(), 0.8, Qt::DashLine));
             p.setBrush(Qt::NoBrush);
             p.drawRect(QRectF(x - pl.r, high, 2 * pl.r, low - high));
-            p.setPen(QPen(paint::chalk, 1.4, Qt::SolidLine, Qt::FlatCap));
+            p.setPen(QPen(mark(), 1.4, Qt::SolidLine, Qt::FlatCap));
             for (const double y : {low, high}) for (const double side : {-1.0, 1.0}) p.drawLine(QPointF(x + side * pl.r, y), QPointF(x + side * (pl.r + 5), y));
         }
         if (pl.part->tall > pl.h + 1 && pl.part->kind == Kind::Totem && !look.ghost) {        // room for the longest list that can come here
-            p.setPen(QPen(paint::guide, 0.8, Qt::DashLine));
+            p.setPen(QPen(guide(), 0.8, Qt::DashLine));
             p.setBrush(Qt::NoBrush);
             p.drawRect(QRectF(e.origin.x() + pl.at.x() - pl.r, e.origin.y() + pl.at.y() - pl.part->tall, 2 * pl.r, pl.part->tall - pl.h));
         }
         const bool faint = !open || pl.part->asleep;
         if (faint) {
+            const QColor unlit = scene_.gallery() ? QColor(208, 209, 210) : paint::slate;
             if (pl.part->round) {
                 QPainterPath under;
                 under.addEllipse(e.origin + pl.at - QPointF(0, form::centre(*pl.part)), pl.r, pl.r);
-                p.fillPath(under, paint::slate);
-            } else if (pl.part->kind != Kind::Cast) p.fillRect(QRectF(e.origin.x() + pl.at.x() - pl.r, e.origin.y() + pl.at.y() - pl.h, 2 * pl.r, pl.h), paint::slate);   // no axle showing through
+                p.fillPath(under, unlit);
+            } else if (pl.part->kind != Kind::Cast) p.fillRect(QRectF(e.origin.x() + pl.at.x() - pl.r, e.origin.y() + pl.at.y() - pl.h, 2 * pl.r, pl.h), unlit);   // no axle showing through
             p.setOpacity(full * (open ? 0.42 : 0.3));
         }
         drawPart(p, pl, e.origin, look);
@@ -1668,7 +1681,7 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
             p.drawPath(silhouette(pl, e.origin, 2.5));
         }
         if (id == hover_.part && grab_ == Grab::None && id != selected_) {
-            p.setPen(QPen(paint::guide, 1.4));
+            p.setPen(QPen(guide(), 1.4));
             p.drawPath(silhouette(pl, e.origin, 1.5));
         }
         if (id != selected_) continue;
@@ -1683,7 +1696,7 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
         }
     }
     if (s.foot && (selected_ == s.id || (hover_.sculpture == s.id && (hover_.what == Hit::Foot || hover_.what == Hit::Mark) && grab_ == Grab::None))) {
-        p.setPen(QPen(selected_ == s.id ? paint::accent : paint::guide, selected_ == s.id ? 1.8 : 1.2));
+        p.setPen(QPen(selected_ == s.id ? paint::accent : guide(), selected_ == s.id ? 1.8 : 1.2));
         Placed foot;
         Part none;
         foot.part = &none;
@@ -1706,7 +1719,7 @@ void Canvas::drawCarried(QPainter &p) {
             for (int i : {s.where.index - 1, s.where.index})
                 if (stack && i >= 0 && i < int(stack->size())) r = std::max(r, form::radius((*stack)[size_t(i)]) + 9);
         }
-        p.setPen(QPen(chosen ? paint::accent : paint::guide, chosen ? 2.4 : 1, chosen ? Qt::SolidLine : Qt::DashLine));
+        p.setPen(QPen(chosen ? paint::accent : guide(), chosen ? 2.4 : 1, chosen ? Qt::SolidLine : Qt::DashLine));
         p.setBrush(chosen ? QBrush(QColor(27, 92, 224, 40)) : QBrush(Qt::NoBrush));
         p.drawRoundedRect(QRectF(s.at.x() - r, s.at.y() - 3.5, 2 * r, 7), 3.5, 3.5);
     }
@@ -1724,12 +1737,28 @@ void Canvas::drawCarried(QPainter &p) {
 }
 
 void Canvas::drawRack(QPainter &p) {
-    p.fillRect(QRectF(0, 0, kRack, height()), paint::slate);
+    p.fillRect(QRectF(0, 0, rack(), height()), paint::slate);
     p.setPen(QPen(QColor(255, 255, 255, 30), 1));
-    p.drawLine(QPointF(kRack - 0.5, 0), QPointF(kRack - 0.5, height()));
+    p.drawLine(QPointF(rack() - 0.5, 0), QPointF(rack() - 0.5, height()));
     QFont f = font();
     f.setPixelSize(10);
     p.setFont(f);
+    // Two arrowheads, the way the rack will go.
+    const bool lit = hover_.what == Hit::Fold && grab_ == Grab::None;
+    const QPointF c(folded_ ? kStrip / 2.0 : kRack - 15.0, 11);
+    const double way = folded_ ? 1 : -1;
+    if (lit && folded_) p.fillRect(QRectF(0, 0, kStrip - 1, height()), QColor(255, 255, 255, 26));
+    p.setPen(QPen(QColor(255, 255, 255, lit ? 255 : 170), 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    for (const double x : {-2.5, 2.5}) p.drawPolyline(QPolygonF({c + QPointF(x - 1.5 * way, -3.5), c + QPointF(x + 1.5 * way, 0), c + QPointF(x - 1.5 * way, 3.5)}));
+    if (folded_) {
+        f.setLetterSpacing(QFont::AbsoluteSpacing, 1.2);
+        p.setFont(f);
+        p.setPen(QColor(255, 255, 255, lit ? 255 : 150));
+        p.translate(kStrip / 2.0, 26);
+        p.rotate(90);
+        p.drawText(QRectF(0, -8, 80, 16), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("PARTS"));
+        return;
+    }
     QString section;
     for (int i = 0; i < tiles_.size(); ++i) {
         const Tile &t = tiles_[i];
@@ -1807,10 +1836,10 @@ void Canvas::paintEvent(QPaintEvent *) {
     if (bare_) return;
     // The rack only changes when it is pointed at.
     const double dpr = p.device()->devicePixelRatio();
-    const QString key = QStringLiteral("%1/%2/%3").arg(height()).arg(dpr).arg(hover_.what == Hit::Tile && grab_ == Grab::None ? hover_.tile : -1);
+    const QString key = QStringLiteral("%1/%2/%3/%4").arg(height()).arg(dpr).arg(folded_).arg(grab_ != Grab::None ? -1 : hover_.what == Hit::Tile ? hover_.tile : hover_.what == Hit::Fold ? -2 : -1);
     if (key != rackKey_) {
         rackKey_ = key;
-        rack_ = QPixmap(QSize(kRack, height()) * dpr);
+        rack_ = QPixmap(QSize(rack(), height()) * dpr);
         rack_.setDevicePixelRatio(dpr);
         QPainter r(&rack_);
         r.setRenderHint(QPainter::Antialiasing);

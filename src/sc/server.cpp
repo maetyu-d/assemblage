@@ -39,6 +39,7 @@ QList<DefFile> readDefs(const Registry &reg, const QString &masterFile, QString 
     };
     if (!read(QString::fromLatin1(kMasterDef), masterFile)) return {};
     for (const QString &k : reg.keys()) if (!read(reg.find(k)->def, reg.find(k)->file)) return {};
+    if (const QString tape = QFileInfo(masterFile).dir().filePath(QLatin1String(kTapeDef) + QStringLiteral(".scsyndef")); QFile::exists(tape) && !read(QLatin1String(kTapeDef), tape)) return {};
     return out;
 }
 
@@ -148,6 +149,7 @@ Server::Server(ScBackend *b, QObject *parent) : QObject(parent), backend_(b), pr
             Q_EMIT changed();
         }, Qt::QueuedConnection);
     };
+    backend_->onTape = [this](const Taped &t) { QMetaObject::invokeMethod(this, [this, t] { Q_EMIT taped(t); }, Qt::QueuedConnection); };
     backend_->onKill = [p = process_](int session) {
         QMetaObject::invokeMethod(p, [p, session] { p->terminateSession(session); }, Qt::QueuedConnection);
     };

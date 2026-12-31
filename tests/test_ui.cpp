@@ -1,5 +1,6 @@
 // The gestures, made with real mouse events on a window that is never shown on a screen.
 #include "core/examples.h"
+#include "sc/wav.h"
 #include "ui/window.h"
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -11,6 +12,12 @@
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QStatusBar>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QTimer>
 #include <QToolBar>
 #include <QPlainTextEdit>
 #include <QSpinBox>
@@ -433,7 +440,7 @@ private Q_SLOTS:
     void aTotemStandsAmongTheRest() {
         // From the rack onto a drum, like any other part, and a cam is slipped under it.
         const PartId foot = c->document().sculptures[0].id, first = c->document().sculptures[0].stack[0].id;
-        drag(c->rackTile(QStringLiteral("tune")), c->seatAt({{foot, 0}, 1}) + QPointF(4, -6));
+        drag(c->rackTile(QStringLiteral("tune")), c->seatAt({{foot, 0}, 1}) + QPointF(4, -4) * c->zoom());
         QCOMPARE(c->document().sculptures[0].stack.size(), size_t(2));
         const PartId t = c->document().sculptures[0].stack[1].id;
         QCOMPARE(c->document().part(t)->kind, Kind::Totem);
@@ -687,8 +694,9 @@ private Q_SLOTS:
         const QPointF three = c->numberAt(t[1], 2), one = c->numberAt(t[1], 0);
         QTest::mousePress(c, Qt::LeftButton, {}, three.toPoint());
         QTest::mouseMove(c, three.toPoint() + QPoint(9, 0));
-        QTest::mouseMove(c, one.toPoint() - QPoint(0, 4));
-        QTest::mouseRelease(c, Qt::LeftButton, {}, one.toPoint() - QPoint(0, 4));
+        const QPoint above = (one - QPointF(0, 2.7 * c->zoom())).toPoint();
+        QTest::mouseMove(c, above);
+        QTest::mouseRelease(c, Qt::LeftButton, {}, above);
         QCOMPARE(on(t[1]), QStringLiteral("(list 3 1 2)"));
     }
     void theLandMeetsTheFeet() {
@@ -722,6 +730,85 @@ private Q_SLOTS:
         c->edit([](Document &d) { d.sculptures[0].foot = false; return true; });
         c->partCentre(0);
         QVERIFY(c->shades().empty());                            // what lies on the ground throws none
+    }
+    void fitsTheWindow() {
+        Canvas *c = w->canvas;
+        w->openExample(QStringLiteral("clockwork"));
+        const auto fits = [&] {                                     // all in sight, and as large as that allows
+            const double was = c->zoom();
+            const QPointF at = c->onScreen({});
+            c->fit();
+            return std::fabs(c->zoom() - was) < 1e-9 && QLineF(at, c->onScreen({})).length() < 1e-6;
+        };
+        c->grab();
+        const double small = c->zoom();
+        w->resize(1700, 1000);
+        QTRY_COMPARE(c->width(), 1700);
+        c->grab();
+        QVERIFY(c->zoom() > small && fits());
+        // Moved by hand, it stays as it was put.
+        c->zoomBy(0.5);
+        const double mine = c->zoom();
+        w->resize(1300, 820);
+        QTRY_COMPARE(c->width(), 1300);
+        c->grab();
+        QCOMPARE(c->zoom(), mine);
+    }
+    void theRackFolds() {
+        w->openExample(QStringLiteral("clockwork"));
+        c->grab();
+        const PartId cam = c->document().sculptures[0].stack[2].id;
+        const double was = c->zoom();
+        QTest::mouseClick(c, Qt::LeftButton, {}, c->foldAt().center().toPoint());
+        QVERIFY(c->folded());
+        QCOMPARE(c->rack(), Canvas::kStrip);
+        c->grab();
+        QVERIFY(c->zoom() >= was);                                  // there is more room, and it is used
+        // A second click where the rack was does nothing by itself, and only a new one is on the floor.
+        QTest::mouseDClick(c, Qt::LeftButton, {}, QPoint(Canvas::kRack - 15, 10));
+        QVERIFY(c->folded());
+        c->select(cam);
+        QVERIFY(w->bench->isVisible());
+        QCOMPARE(w->bench->x(), Canvas::kStrip);
+        // What is dropped on the strip is taken away, as on the rack.
+        const size_t parts = c->drums().size();
+        const PartId drum = c->drums().back();
+        drag(c->partCentre(drum), QPointF(8, 300));
+        QCOMPARE(c->drums().size(), parts - 1);
+        QVERIFY(c->folded());
+        // A click anywhere on the strip brings it back, and so does the key. A view that was moved stays where it is.
+        QTest::mouseClick(c, Qt::LeftButton, {}, QPoint(8, 300));
+        QVERIFY(!c->folded() && c->rack() == Canvas::kRack);
+        c->select(0);
+        c->grab();
+        c->zoomBy(0.8);
+        const QPointF at = c->onScreen({});
+        QTest::keyClick(c, Qt::Key_H, Qt::ShiftModifier);
+        c->grab();
+        QVERIFY(c->folded() && !c->bare());
+        QCOMPARE(c->onScreen({}), at);
+        QTest::keyClick(c, Qt::Key_H, Qt::ShiftModifier);
+        QVERIFY(!c->folded());
+    }
+    void theGallery() {
+        Canvas *c = w->canvas;
+        w->openExample(QStringLiteral("clockwork"));
+        QTest::qWait(30);
+        QVERIFY(!c->scene().gallery());
+        const auto lightness = [&](QPoint at) { return c->grab().toImage().pixelColor(at * c->devicePixelRatioF()).lightness(); };
+        const QPoint corner(c->width() - 12, 12);
+        QVERIFY(lightness(corner) < 100);
+        QTest::keyClick(c, Qt::Key_B);
+        QVERIFY(c->scene().gallery());
+        for (double hour : {0.0, 0.35, 0.7, 1.0}) { c->scene().setHour(hour); QVERIFY(lightness(corner) > 185); }       // pale at every hour
+        // The plinth is right under the foot, and nothing that turns or rides moves it.
+        const auto under = [&] { return c->onScreen(QPointF(c->document().sculptures[0].x + form::footRadius + 30, c->document().sculptures[0].y + 20)).toPoint(); };
+        for (double t : {0.0, 0.3, 0.8}) { c->holdAt(t); QVERIFY(lightness(under()) > 230); }
+        // Shadows are beside what throws them.
+        c->scene().setHour(0);
+        for (const Shade &q : c->shades()) { const QRectF s = c->scene().shadowOf(q); QCOMPARE(s.size(), q.box.size()); QVERIFY(s.left() > q.box.left() && s.top() > q.box.top()); }
+        QTest::keyClick(c, Qt::Key_B);
+        QVERIFY(!c->scene().gallery() && lightness(corner) < 100);
     }
     void theTopBar() {
         // Both arrows of the tempo are whole, and each does what it says.
@@ -1526,7 +1613,7 @@ private Q_SLOTS:
         for (PartId id : c->drums()) if (on(id).contains(QStringLiteral("kick"))) kicks << id;
         QCOMPARE(kicks.size(), 2);
         pick(other);
-        drag(at(other, "(play hat)"), at(kicks[0], "(play kick)", 20), Qt::AltModifier);
+        drag(at(other, "(play hat)"), at(kicks[0], "(play kick)", 13.3 * c->zoom()), Qt::AltModifier);
         for (PartId id : kicks) QCOMPARE(on(id), QStringLiteral("(when (zmod clock 4) (play kick) (play hat))"));
         // What a totem has rewritten is moved as it is now. When it changes in the hand, it stays.
         QList<PartId> t = floorOf({QStringLiteral("(let ((s (list 1 2 3 4))) (when (zmod clock 4) (rotate s 1)) (when (= (at s 0) 3) (play kick)))"), QStringLiteral("(lift ?)")});
@@ -1807,6 +1894,237 @@ private Q_SLOTS:
         w->stop();
         QTRY_VERIFY(!w->running());
         QCOMPARE(c->floorTurns(), 0.0);
+    }
+    // ---- Copies of what is not saved
+
+private:
+    std::unique_ptr<Window> windowIn(const QString &data) {
+        auto v = std::make_unique<Window>(Paths{QStringLiteral(DEFS_DIR), data});
+        v->setSimulate(true);
+        return v;
+    }
+    static void change(Window &v, int tempo) { v.canvas->edit([tempo](Document &d) { d.bpm = tempo; return true; }); }
+    // Presses a button of the question that comes up next, and tells what it asked.
+    static void answer(const QString &with, QString *asked) {
+        auto *t = new QTimer(qApp);
+        connect(t, &QTimer::timeout, t, [t, with, asked] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box) return;
+            *asked = box->text() + u' ' + box->informativeText();
+            for (QAbstractButton *b : box->buttons()) if (QString(b->text()).remove(u'&') == with) { t->deleteLater(); b->click(); return; }
+            t->deleteLater();
+            box->reject();
+        });
+        t->start(20);
+    }
+private Q_SLOTS:
+    void remembersTheBackground() {
+        QTemporaryDir dir;
+        auto v = windowIn(dir.path());
+        QVERIFY(!v->canvas->scene().gallery());
+        auto *gallery = v->findChild<QAction *>(QStringLiteral("gallery"));
+        QVERIFY(gallery);
+        gallery->trigger();
+        QVERIFY(v->canvas->scene().gallery());
+        QVERIFY(!v->canvas->folded());
+        QTest::keyClick(v->canvas, Qt::Key_H, Qt::ShiftModifier);
+        v.reset();
+        v = windowIn(dir.path());
+        QVERIFY(v->canvas->scene().gallery() && v->canvas->folded());
+        QTest::keyClick(v->canvas, Qt::Key_B);
+        v.reset();
+        QVERIFY(!windowIn(dir.path())->canvas->scene().gallery());
+    }
+    void keepsCopies() {
+        QTemporaryDir dir;
+        auto v = windowIn(dir.path());
+        Keeper other(dir.path() + QStringLiteral("/unsaved"));                       // as another window sees it
+        const auto folders = [&] { return QDir(dir.path() + QStringLiteral("/unsaved")).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(); };
+        v->autosave();
+        QCOMPARE(folders(), 0);                                 // nothing has changed
+        for (int i = 0; i < 5; ++i) { change(*v, 90 + i); v->autosave(); v->autosave(); }
+        v->keeper().settle();
+        QCOMPARE(folders(), 1);
+        const QString mine = dir.path() + QStringLiteral("/unsaved/") + QDir(dir.path() + QStringLiteral("/unsaved")).entryList(QDir::Dirs | QDir::NoDotAndDotDot)[0];
+        QCOMPARE(QDir(mine).entryList({QStringLiteral("*.turnings")}).size(), 3);
+        for (int i = 1; i <= 3; ++i) {                          // the last three, the newest first
+            QFile f(mine + QStringLiteral("/%1.turnings").arg(i));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(fromJson(f.readAll(), nullptr)->bpm, 95 - i);
+        }
+        QVERIFY(other.others().isEmpty());                      // it is open here, so no other window offers it
+        // Saving needs no copy any longer, and neither does undoing it all.
+        QVERIFY(v->saveTo(dir.filePath(QStringLiteral("mine.turnings"))));
+        QCOMPARE(folders(), 0);
+        QVERIFY(!v->canvas->modified());
+        change(*v, 70);
+        v->autosave();
+        QCOMPARE(folders(), 1);
+        v->canvas->undo();
+        v->autosave();
+        QCOMPARE(folders(), 0);
+        // Let go of without saving, it is still there to be got back, from the last moment.
+        change(*v, 71);
+        const QByteArray last = toJson(v->canvas->document());
+        v->openExample(QStringLiteral("phase"));
+        QCOMPARE(other.others().size(), 1);
+        QVERIFY(other.others()[0].closed);
+        QCOMPARE(other.others()[0].title, QStringLiteral("mine"));
+        QVERIFY(v->recover(other.others()[0]));
+        QCOMPARE(toJson(v->canvas->document()), last);
+        QVERIFY(v->canvas->modified());                         // for it is in no file as it is
+        QVERIFY(v->needsName());
+        QCOMPARE(v->suggested(false), dir.filePath(QStringLiteral("mine.turnings")));
+        QCOMPARE(folders(), 1);                                 // under its new lock
+        QVERIFY(other.others().isEmpty());
+        // Of those that were let go of the last ten stay.
+        for (int i = 0; i < 13; ++i) { change(*v, 100 + i); v->openExample(QStringLiteral("clockwork")); }
+        change(*v, 60);
+        v->autosave();
+        QCOMPARE(other.others().size(), 10);
+        v->canvas->setSaved();
+    }
+    void dies() {                                               // only when the next test starts it, in a process of its own
+        const QString data = qEnvironmentVariable("TURNINGS_DIES_IN");
+        if (data.isEmpty()) return;
+        auto v = windowIn(data);
+        v->begin();
+        change(*v, 77);
+        v->autosave();
+        change(*v, 78);
+        v->autosave();
+        v->keeper().settle();
+        QProcess::execute(QStringLiteral("/bin/kill"), {QStringLiteral("-9"), QString::number(QCoreApplication::applicationPid())});
+    }
+    void getsBackWhatACrashLeft() {
+        QTemporaryDir dir;
+        const auto crash = [&] {
+            QProcess p;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("TURNINGS_DIES_IN"), dir.path());
+            env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+            p.setProcessEnvironment(env);
+            p.start(QCoreApplication::applicationFilePath(), {QStringLiteral("dies")});
+            return p.waitForFinished(20000) && p.exitStatus() == QProcess::CrashExit;
+        };
+        QVERIFY(crash());
+        QString asked;
+        {
+            auto v = windowIn(dir.path());
+            QCOMPARE(v->keeper().others().size(), 1);
+            answer(QStringLiteral("Open It"), &asked);
+            v->begin();
+            QVERIFY2(asked.contains(QStringLiteral("First turn")) && asked.contains(QStringLiteral("today at")), qPrintable(asked));
+            QCOMPARE(v->canvas->document().bpm, 78);
+            QVERIFY(v->canvas->modified());
+            v->openExample(QStringLiteral("phase"));
+        }
+        Keeper look(dir.path() + QStringLiteral("/unsaved"));
+        for (const Keeper::Kept &k : look.others()) Keeper::remove(k);
+        // Not now: it is not asked again, but stays in the menu. If the last copy is spoilt, the one before it does.
+        QVERIFY(crash());
+        for (int i = 0; i < 2; ++i) {
+            auto v = windowIn(dir.path());
+            asked.clear();
+            if (!i) answer(QStringLiteral("Not Now"), &asked);
+            v->begin();
+            QCOMPARE(asked.isEmpty(), i == 1);
+            QCOMPARE(v->canvas->document().sculptures.size(), examples()[0].make().sculptures.size());
+            QVERIFY(!v->canvas->modified());
+            if (!i) continue;
+            QMenu *file = nullptr;
+            for (QAction *a : v->menuBar()->actions()) if (a->text() == QStringLiteral("&File")) file = a->menu();
+            QVERIFY(file);
+            Q_EMIT file->aboutToShow();
+            auto *menu = v->findChild<QMenu *>(QStringLiteral("unsaved"));
+            QCOMPARE(menu->actions().size(), 1);
+            QFile f(look.others()[0].copies[0]);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write("{ not a pie") > 0);
+            f.close();
+            menu->actions()[0]->trigger();
+            QCOMPARE(v->canvas->document().bpm, 77);
+            v->canvas->setSaved();
+        }
+        // Opened with a file, that is what opens, and nothing is asked.
+        QVERIFY(crash());
+        const QString path = dir.filePath(QStringLiteral("other.turnings"));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(toJson(examples()[1].make())) > 0);
+        f.close();
+        auto v = windowIn(dir.path());
+        v->begin(path);
+        QVERIFY(!v->needsName());
+        QCOMPARE(v->keeper().others().size(), 1);
+    }
+    void closingKeepsACopy() {
+        QTemporaryDir dir;
+        Keeper look(dir.path() + QStringLiteral("/unsaved"));
+        QString asked;
+        auto v = windowIn(dir.path());
+        v->show();
+        change(*v, 88);
+        answer(QStringLiteral("Cancel"), &asked);
+        QVERIFY(!v->close());
+        QVERIFY(asked.contains(QStringLiteral("Open Unsaved Work")));
+        for (const QString &no : {QStringLiteral("Discard"), QStringLiteral("Don't Save")}) if (v->isVisible()) { answer(no, &asked); v->close(); }
+        QVERIFY(!v->isVisible());
+        v.reset();
+        QCOMPARE(look.others().size(), 1);
+        QVERIFY(look.others()[0].closed);
+    }
+    void recordsNothingInTheSimulation() {
+        auto *b = w->findChild<QToolButton *>(QStringLiteral("record"));
+        QVERIFY(b);
+        b->click();
+        QCOMPARE(w->tape(), Window::Tape::Off);
+        QVERIFY(w->statusBar()->findChild<QLabel *>()->text().contains(QStringLiteral("nothing to record")));
+        w->play();
+        QTRY_VERIFY(w->running());
+        b->click();
+        QCOMPARE(w->tape(), Window::Tape::Off);
+        QVERIFY(w->running());
+        w->stop();
+    }
+    void mendsASoundFile() {                                    // whose lengths were never written, as when the server dies
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("a.wav"));
+        const auto le = [](quint32 v, int n) { QByteArray b; for (int i = 0; i < n; ++i) b += char(v >> (8 * i)); return b; };
+        const auto write = [&](quint32 riff, quint32 data, int sound) {
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly)) return;
+            f.write("RIFF" + le(riff, 4) + "WAVE" "fmt " + le(16, 4) + le(1, 2) + le(2, 2) + le(48000, 4) + le(288000, 4) + le(6, 2) + le(24, 2) + "data" + le(data, 4) + QByteArray(sound, '\1'));
+        };
+        write(0, 0, 288000 + 5);                                // a second, and part of a sample
+        QVERIFY(mendWav(path));
+        QCOMPARE(readWav(path)->seconds(), 1.0);
+        QCOMPARE(readWav(path)->start, qint64(44));
+        write(36 + 6000, 6000, 6000);
+        QVERIFY(mendWav(path));
+        QCOMPARE(readWav(path)->bytes, qint64(6000));
+        write(0, 0, 0);
+        QVERIFY(!mendWav(path));
+        QVERIFY(!mendWav(dir.filePath(QStringLiteral("none.wav"))));
+    }
+    void savesInAGoodPlace() {
+        QTemporaryDir dir, docs;
+        auto v = windowIn(dir.path());
+        const QString documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+        QCOMPARE(v->suggested(false), documents + QStringLiteral("/First turn.turnings"));
+        // The file of an example is not written over by Save. One's own file is, and so is an example that has been changed there.
+        const auto write = [&](const QString &name, const Document &d) { QFile f(docs.filePath(name)); if (f.open(QIODevice::WriteOnly)) f.write(toJson(d)); return f.fileName(); };
+        const QString example = write(QStringLiteral("4-clockwork.turnings"), examples()[3].make());
+        QCOMPARE(QString::fromLatin1(examples()[3].key), QStringLiteral("clockwork"));
+        QVERIFY(v->openFile(example));
+        QVERIFY(v->needsName());
+        QCOMPARE(v->suggested(false), documents + QStringLiteral("/Clockwork.turnings"));
+        const QString own = write(QStringLiteral("own.turnings"), examples()[3].make());
+        QVERIFY(v->openFile(own));
+        QCOMPARE(v->suggested(false), own);
+        QCOMPARE(v->suggested(true), own);
+        // The folder that was last saved in is where the next is offered, after a restart too.
+        QVERIFY(v->saveTo(own));
+        v = windowIn(dir.path());
+        QCOMPARE(v->suggested(false), docs.filePath(QStringLiteral("First turn.turnings")));
     }
     void savesAndOpens() {
         QTemporaryDir dir;
