@@ -6,6 +6,10 @@ A live-coding instrument played by stacking turned parts on a spinning foot and 
 
 ![Slipping a gear under a turning drum](docs/img/first-turn.png)
 
+Totems themselves can stand in a stack too, as parts: code, carved, turned and bent by what holds it up.
+
+![A tune written as a totem, riding a lift cam](docs/img/carved-and-turned.png)
+
 You need Qt 6.5 or later, CMake 3.25 or later, Ninja and a C++20 compiler. For sound, install [SuperCollider](https://supercollider.github.io). Without it Turnings runs as a silent simulation.
 
 ~~~sh

@@ -33,6 +33,10 @@ public:
     explicit Bench(Canvas *);
     void refresh();
     Strip *strip() const { return strip_; }
+    void take();                                 // the keyboard, to its first field, or the code of a totem
+    bool isOpen() const { return open_; }        // while something is selected
+Q_SIGNALS:
+    void opened(bool);
 private:
     void build();
     Canvas *canvas_;
@@ -40,6 +44,7 @@ private:
     QWidget *fields_ = nullptr;
     QHBoxLayout *row_;
     Strip *strip_;
+    bool open_ = false;
     QString shape_;                 // what the fields were built for
     QList<std::function<void()>> sync_;
 };

@@ -1,5 +1,7 @@
 #include "ui/canvas.h"
+#include <QApplication>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QScreen>
 #include <QNativeGestureEvent>
@@ -29,6 +31,9 @@ Canvas::Canvas(Player *player, QWidget *parent) : QWidget(parent), player_(playe
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(720, 400);
     setAccessibleName(QStringLiteral("Floor"));
+    reveal_.setSingleShot(true);
+    reveal_.setInterval(QApplication::doubleClickInterval() + 20);
+    connect(&reveal_, &QTimer::timeout, this, &Canvas::reveal);
 
     // The rack: one of everything, to be dragged out onto the floor.
     static const struct { const char *sound, *pegs; } drums[] = {
@@ -43,22 +48,30 @@ Canvas::Canvas(Player *player, QWidget *parent) : QWidget(parent), player_(playe
     for (GearKind k : {GearKind::Ratio, GearKind::Back, GearKind::Turn, GearKind::Slip, GearKind::Swing, GearKind::Ratchet, GearKind::Index, GearKind::Strike, GearKind::Clutch, GearKind::Dice, GearKind::Once})
         tiles_ << Tile{k == GearKind::Ratio ? QStringLiteral("gear") : gearName(k), QStringLiteral("time"), makeGear(k), false, {}};
     tiles_ << Tile{QStringLiteral("gate"), QStringLiteral("time"), makeGate(), false, {}};
+    // Totems: code, carved, to stand among the rest. Each is a place to start from, and is written over on the bench.
+    tiles_ << Tile{QStringLiteral("beat"), QStringLiteral("totem"), makeTotem(QStringLiteral("(when (zmod clock 4)\n  (play pulse :freq 220 :dur 0.11))")), false, {}, QStringLiteral("A note on every beat")};
+    tiles_ << Tile{QStringLiteral("tune"), QStringLiteral("totem"), makeTotem(QStringLiteral("(when (zmod clock 2)\n  (play sine :amp 0.12\n    :freq (at (list 220 262 330 392) (/ clock 2))))")), false, {}, QStringLiteral("A tune from a list")};
+    tiles_ << Tile{QStringLiteral("echo"), QStringLiteral("totem"), makeTotem(QStringLiteral("(when (heard)\n  (play clap :amp 0.3))")), false, {}, QStringLiteral("A clap whenever it hears a drum")};
+    tiles_ << Tile{QStringLiteral("bend"), QStringLiteral("totem"), makeTotem(QStringLiteral("(lift (cycle (list 0 3 7 12)))"), 4), false, {}, QStringLiteral("Moves the pitch of what stands on it")};
+    // These two rewrite: a list in the totem itself, and whatever the ring is dragged to.
+    tiles_ << Tile{QStringLiteral("shift"), QStringLiteral("totem"), makeTotem(QStringLiteral("(let ((steps (list 220 262 330 392)))\n  (when (zmod clock 2)\n    (play pulse :freq (at steps (/ clock 2))\n      :dur 0.1))\n  (when (= (mod clock 16) 15)\n    (rotate steps 1)))")), false, {}, QStringLiteral("A tune that turns its own list round")};
+    tiles_ << Tile{QStringLiteral("wake"), QStringLiteral("totem"), makeTotem(QStringLiteral("(when (= (mod clock 32) 15) (wake))\n(when (= (mod clock 32) 31) (park))")), false, {}, QStringLiteral("Wakes what it hears, and parks it again")};
     tiles_ << Tile{QStringLiteral("yoke"), QStringLiteral("build"), makeYoke(), false, {}};
     tiles_ << Tile{QStringLiteral("casting"), QStringLiteral("build"), makeCast(0, {}), false, {}};
     tiles_ << Tile{QStringLiteral("landing"), QStringLiteral("build"), makeLanding(), false, {}};
     tiles_ << Tile{QStringLiteral("foot"), QStringLiteral("build"), Part{}, true, {}};
-    double y = 6;
+    double y = 0;
     int column = 0;
     QString section;
     for (Tile &t : tiles_) {
         if (t.section != section) {
-            if (column) y += 32;
+            if (column) y += 27;
             section = t.section;
             column = 0;
-            y += 17;
+            y += 20;                                // for its heading, clear of the tiles over it
         }
-        t.rect = QRectF(6 + column * 61, y, 59, 31);
-        if (++column == 2) { column = 0; y += 32; }
+        t.rect = QRectF(6 + column * 61, y, 59, 26);
+        if (++column == 2) { column = 0; y += 27; }
     }
 
     timer_.setInterval(40);
@@ -70,7 +83,7 @@ Canvas::Canvas(Player *player, QWidget *parent) : QWidget(parent), player_(playe
 
 // ---- Keeping step with the display
 
-bool Canvas::moving() const { return (player_ && player_->running()) || !anims_.isEmpty() || !pending_.isEmpty(); }
+bool Canvas::moving() const { return (player_ && player_->running()) || !anims_.isEmpty() || !pending_.isEmpty() || scene_.sailing(); }
 
 void Canvas::askForFrame() {
     QWindow *w = window()->windowHandle();
@@ -85,6 +98,7 @@ void Canvas::askForFrame() {
 }
 
 bool Canvas::eventFilter(QObject *o, QEvent *ev) {
+    if (editor_ && o == editor_) return editorKey(ev) || QWidget::eventFilter(o, ev);
     if (o != screenWindow_ || ev->type() != QEvent::UpdateRequest || !asked_) return QWidget::eventFilter(o, ev);
     asked_ = false;
     frameNow();
@@ -110,12 +124,76 @@ void Canvas::frameNow() {
 
 // ---- The document and its history
 
-void Canvas::publish() {
-    if (player_) player_->show(std::make_shared<const Document>(doc_));
+void Canvas::publish(bool afresh) {
+    told_.clear();                                  // what a totem said of itself may hang on any other part
+    ++version_;
+    if (afresh) { freshAt_ = version_; became_ = {}; }
+    rewriting_ = rewrites(doc_);
+    rooms_ = roomsFor(doc_);
+    reshow();
+    if (player_) player_->show(std::make_shared<const Document>(doc_), version_, afresh);
+}
+
+// ---- What the totems have made of it. The piece as it was made is doc_, and is what is saved. What is seen and heard is shown_.
+
+void Canvas::reshow() { shown_ = became_.parts.isEmpty() && rooms_.isEmpty() ? doc_ : become(doc_, became_, rooms_); }
+
+void Canvas::takeTurned(qint64 now) {
+    turned_ << player_->takeTurned();
+    const bool runs = player_->running();
+    if (!runs) turned_.clear();
+    if (ran_ != runs) {                             // it is as it was made again, but what it had become can still be kept
+        if (ran_) last_ = became_;
+        ran_ = runs;
+        became_ = {};
+        reshow();
+        QMetaObject::invokeMethod(this, &Canvas::rewritten, Qt::QueuedConnection);
+    }
+    bool any = false;
+    while (!turned_.isEmpty() && turned_.first().fromNs <= now) {
+        const Turned t = turned_.takeFirst();
+        if (t.version < freshAt_) continue;
+        became_ = *t.became;
+        for (auto it = touched_.cbegin(); it != touched_.cend(); ++it) if (t.version < *it) forget(it.key());      // from before the hand was on it
+        any = true;
+    }
+    if (!any) return;
+    reshow();
+    QMetaObject::invokeMethod(this, &Canvas::rewritten, Qt::QueuedConnection);
+}
+
+void Canvas::forget(PartId id) {
+    became_.parts.remove(id);
+    became_.skipped.remove(id);
+    std::erase_if(became_.coming, [id](const Coming &c) { return c.by == id || c.a.part == id || c.b.part == id; });
+}
+
+// The piece with everything the totems have made of it written in.
+Document Canvas::kept(const Became &b) const {
+    Document d = become(doc_, b);
+    const std::function<void(Stack &)> clean = [&](Stack &s) { for (Part &p : s) { p.before = 0; clean(p.left); clean(p.right); } };
+    for (Sculpture &s : d.sculptures) clean(s.stack);
+    d.pour(doc_);
+    return d;
+}
+
+bool Canvas::canKeep() const { const Became &b = became_.parts.isEmpty() ? last_ : became_; return !b.parts.isEmpty() && !(kept(b) == doc_); }
+
+void Canvas::keep() {
+    if (!canKeep()) { Q_EMIT said(QStringLiteral("Nothing has been rewritten, so there is nothing to keep")); return; }
+    commit(kept(became_.parts.isEmpty() ? last_ : became_), {});
+    Q_EMIT said(QStringLiteral("Kept. The piece now starts from here"));
+}
+
+void Canvas::holdRewriting(bool on) {
+    if (player_) player_->hold(on);
+    holding_ = on;
+    update();
 }
 
 void Canvas::setDocument(Document d) {
     cancel();
+    last_ = {};
     doc_ = std::move(d);
     saved_ = doc_;
     undo_.clear();
@@ -126,8 +204,8 @@ void Canvas::setDocument(Document d) {
     anims_.clear();
     pending_.clear();
     fitted_ = false;
+    publish(true);
     rebuild();
-    publish();
     update();
     Q_EMIT changed();
     Q_EMIT selectionChanged();
@@ -142,16 +220,39 @@ void Canvas::commit(Document next, const QString &key) {
     redo_.clear();
     lastKey_ = key;
     doc_ = std::move(next);
-    rebuild();
     publish();
+    rebuild();
     update();
     Q_EMIT changed();
 }
 
+// Whether something the totems have rewritten is written differently there.
+bool Canvas::touches(const Document &other) const {
+    for (auto it = became_.parts.cbegin(); it != became_.parts.cend(); ++it) {
+        const Part *a = doc_.part(it.key()), *b = other.part(it.key());
+        if (a && b && shapeOf(*a) != shapeOf(*b)) return true;
+    }
+    return false;
+}
+
 bool Canvas::edit(const std::function<bool(Document &)> &change, const QString &key) {
-    Document next = doc_;
-    if (!change(next)) return false;
-    if (!next.pour(doc_)) { Q_EMIT said(QStringLiteral("That would make too many parts, once every casting had it")); return false; }
+    Document next = doc_, was = doc_;
+    bool done = false;
+    if (!became_.parts.isEmpty()) {
+        // What is seen is what is changed. When the hand is on something the totems have rewritten, all that they have done is written in first.
+        Document now = kept(became_);
+        const Document before = now;
+        if (!change(now)) return false;
+        QList<PartId> hand;
+        for (auto it = became_.parts.cbegin(); it != became_.parts.cend(); ++it) {
+            const Part *a = before.part(it.key()), *b = now.part(it.key()), *made = doc_.part(it.key());
+            if (a && b && made && !byHand(*it, *made) && shapeOf(*a) != shapeOf(*b)) hand << it.key();
+        }
+        for (PartId id : std::as_const(hand)) { touched_[id] = version_ + 1; forget(id); }
+        if (!hand.isEmpty()) { next = std::move(now); was = before; done = true; }
+    }
+    if (!done && !change(next)) return false;
+    if (!next.pour(was)) { Q_EMIT said(QStringLiteral("That would make too many parts, once every casting had it")); return false; }
     next.sweep();
     commit(std::move(next), key);
     return true;
@@ -161,11 +262,12 @@ void Canvas::undo() {
     if (undo_.isEmpty()) return;
     cancel();
     redo_ << doc_;
+    const bool afresh = touches(undo_.last());        // back to what is written, where the totems have been at work
     doc_ = undo_.takeLast();
     lastKey_.clear();
     if (!doc_.part(selected_) && !doc_.sculpture(selected_)) selected_ = 0;
+    publish(afresh);
     rebuild();
-    publish();
     update();
     Q_EMIT changed();
     Q_EMIT selectionChanged();
@@ -175,11 +277,12 @@ void Canvas::redo() {
     if (redo_.isEmpty()) return;
     cancel();
     undo_ << doc_;
+    const bool afresh = touches(redo_.last());        // back to what is written, where the totems have been at work
     doc_ = redo_.takeLast();
     lastKey_.clear();
     if (!doc_.part(selected_) && !doc_.sculpture(selected_)) selected_ = 0;
+    publish(afresh);
     rebuild();
-    publish();
     update();
     Q_EMIT changed();
     Q_EMIT selectionChanged();
@@ -187,11 +290,16 @@ void Canvas::redo() {
 
 void Canvas::select(PartId id) {
     if (id && !doc_.part(id) && !doc_.sculpture(id)) id = 0;
-    if (id == selected_) return;
+    if (id == selected_) {
+        if (!block_.isEmpty()) { block_.clear(); update(); Q_EMIT blockChanged(); }
+        return;
+    }
     selected_ = id;
+    block_.clear();
     endGesture();
     update();
     Q_EMIT selectionChanged();
+    reveal_.start();
 }
 
 void Canvas::removeSelected() {
@@ -241,8 +349,27 @@ void Canvas::toggleBrake() {
 }
 
 void Canvas::faceSelected() {
+    if (grab_ != Grab::None) return;                // not while something is in the hand
+    rebuild();
+    const auto whole = [this] { return inView().contains(extent().adjusted(20, 30, -20, -30)); };
+    const bool had = whole();
     const PartId id = selected_;
-    if (!edit([id](Document &d) { return d.turnFace(id); }) && id) Q_EMIT said(QStringLiteral("Only drums, cams and gears go round, so only they can be drawn round"));
+    if (!edit([id](Document &d) { return d.turnFace(id); })) {
+        Q_EMIT said(QStringLiteral("Only drums, cams and gears can be seen front on. Select one, or a foot for all that it turns, or nothing for everything"));
+        return;
+    }
+    // Circles stand taller than rims. If all of it was in sight it stays so, and flipped back it is seen from where it was, unless the view has been moved since.
+    rebuild();
+    if (flipTo_ && *flipTo_ == qMakePair(zoom_, pan_)) {
+        const auto from = *flipFrom_, to = *flipTo_;
+        look(from.first, from.second);
+        if (whole()) { flipTo_.reset(); return; }
+        look(to.first, to.second);
+    } else flipTo_.reset();
+    if (!had || whole()) return;
+    if (!flipTo_) flipFrom_ = qMakePair(zoom_, pan_);
+    fit();
+    flipTo_ = qMakePair(zoom_, pan_);
 }
 
 void Canvas::castSelected() {
@@ -285,14 +412,6 @@ void Canvas::shiftSelected(int by) {
     select(now);
 }
 
-void Canvas::step(int by) {
-    const auto at = doc_.find(selected_);
-    if (!at) return;
-    const Stack *s = doc_.stack(at->in);
-    const int i = at->index + by;
-    if (i >= 0 && i < int(s->size())) select((*s)[size_t(i)].id);
-}
-
 // ---- Where things are
 
 double Canvas::floorTurns() const {
@@ -303,9 +422,10 @@ double Canvas::floorTurns() const {
 void Canvas::rebuild() {
     seen_.clear();
     const double t = floorTurns();
-    const std::vector<Drive> turning = drives(doc_, t);
-    for (size_t i = 0; i < doc_.sculptures.size(); ++i) {
-        const Sculpture &s = doc_.sculptures[i];
+    listenHeld();
+    const std::vector<Drive> turning = drives(shown_, t, &heard_);
+    for (size_t i = 0; i < shown_.sculptures.size(); ++i) {
+        const Sculpture &s = shown_.sculptures[i];
         Seen e;
         e.s = &s;
         e.origin = {s.x, s.y};
@@ -393,13 +513,6 @@ QPointF Canvas::pulleyAt(PartId id) const {
     return at ? toScreen(*at) : QPointF();
 }
 
-QPointF Canvas::beltAt(PartId id) const {
-    const_cast<Canvas *>(this)->rebuild();
-    const Seen *e = seen(id);
-    const auto from = e && e->s->belt ? driving(e->s->belt) : std::nullopt;
-    return from ? toScreen(beltRun(*from, driven(*e)).pointAt(0.6)) : QPointF();
-}
-
 QPointF Canvas::footAt(PartId id) const {
     const_cast<Canvas *>(this)->rebuild();
     const Seen *e = seen(id);
@@ -436,16 +549,6 @@ void Canvas::dropBelt() {
     if (made) select(to ? to : of);
 }
 
-void Canvas::drawBelts(QPainter &p) {
-    for (const Seen &e : std::as_const(seen_)) {
-        if (!e.s->belt || (grab_ == Grab::Belt && beltOf_ == e.s->id)) continue;
-        const auto from = driving(e.s->belt);
-        if (!from) continue;
-        const bool lit = selected_ == e.s->id || selected_ == e.s->belt || (hover_.what == Hit::Belt && hover_.sculpture == e.s->id && grab_ == Grab::None);
-        drawBelt(p, *from, driven(e), e.drive.flow.turns, lit);
-    }
-}
-
 void Canvas::drawBeltInHand(QPainter &p) {
     if (grab_ == Grab::Belt) {
         const auto from = driving(beltFrom_);
@@ -476,28 +579,6 @@ QPointF Canvas::rackTile(const QString &name) const {
     return {};
 }
 
-void Canvas::fit() {
-    rebuild();
-    QRectF all;
-    for (const Seen &e : seen_) all |= QRectF(e.origin.x() - e.st.left - 20, e.origin.y() + e.st.top - 30, e.st.left + e.st.right + 40, -e.st.top + 60);
-    const double w = width() - kRack, h = height();
-    if (all.isEmpty() || w < 50 || h < 50) {
-        zoom_ = 1;
-        pan_ = {kRack + w / 2, h * 0.75};
-    } else {
-        zoom_ = std::clamp(std::min((w - 80) / all.width(), (h - 70) / all.height()), 0.25, 1.5);
-        pan_ = QPointF(kRack + w / 2, h / 2) - all.center() * zoom_;
-    }
-    update();
-}
-
-void Canvas::zoomBy(double f) {
-    const QPointF c(kRack + (width() - kRack) / 2.0, height() / 2.0), world = toWorld(c);
-    zoom_ = std::clamp(zoom_ * f, 0.25, 4.0);
-    pan_ = c - world * zoom_;
-    update();
-}
-
 QString Canvas::nameOf(const Part &p) const {
     switch (p.kind) {
     case Kind::Drum: return QStringLiteral("%1 drum").arg(QLatin1String(material(p.sound).name));
@@ -506,6 +587,7 @@ QString Canvas::nameOf(const Part &p) const {
     case Kind::Yoke: return QStringLiteral("yoke");
     case Kind::Landing: return QStringLiteral("landing");
     case Kind::Gate: return QStringLiteral("gate");
+    case Kind::Totem: return QStringLiteral("totem");
     case Kind::Cast: return QStringLiteral("casting %1").arg(mouldName(p.mould));
     }
     return {};
@@ -526,7 +608,7 @@ static QPointF ringHandle(const Placed &pl) { return pl.part->round ? QPointF(-f
 
 Canvas::Hit Canvas::hitTest(QPointF screen) const {
     Hit hit;
-    if (screen.x() < kRack) {
+    if (screen.x() < rack()) {
         for (int i = 0; i < tiles_.size(); ++i)
             if (tiles_[i].rect.contains(screen)) { hit.what = Hit::Tile; hit.tile = i; }
         return hit;
@@ -543,6 +625,16 @@ Canvas::Hit Canvas::hitTest(QPointF screen) const {
         }
     }
     if (const auto at = ear(); at && QLineF(w, *at).length() < near + 2) return {Hit::Ear, doc_.sculptureOf(selected_), selected_, -1, -1};
+    // A number carved on the selected totem is taken hold of where it is.
+    if (const Part *sel = shown_.part(selected_); sel && sel->kind == Kind::Totem) {
+        QPointF o;
+        if (const Placed *pl = placed(selected_, &o)) {
+            const totem::CarvedPtr c = totem::carve(sel->face());
+            const int node = totem::gripAt(*c, w - (o + pl->at - QPointF(0, pl->h)));
+            const totem::Tag tag = node >= 0 ? c->nodes[size_t(node)].tag : totem::Tag::Form;
+            if (node >= 0) return {tag == totem::Tag::Number ? Hit::Number : tag == totem::Tag::Hole ? Hit::Empty : Hit::Block, doc_.sculptureOf(selected_), selected_, node, -1};
+        }
+    }
     if (const auto at = pulley(); at && QLineF(w, *at).length() < near + 2)
         return {Hit::Pulley, doc_.sculptureOf(selected_), doc_.part(selected_) ? selected_ : 0, -1, -1};
     // The topmost thing under the pointer. Later in the list is nearer the eye.
@@ -579,17 +671,8 @@ Canvas::Hit Canvas::hitTest(QPointF screen) const {
             }
         }
     if (hit.what != Hit::Nothing) return hit;
-    // A belt, where it crosses open floor.
-    const auto off = [&](const QLineF &l) {
-        const QPointF d = l.p2() - l.p1(), v = w - l.p1();
-        const double len = QPointF::dotProduct(d, d);
-        return QLineF(w, l.pointAt(len > 0 ? std::clamp(QPointF::dotProduct(v, d) / len, 0.0, 1.0) : 0)).length();
-    };
-    for (const Seen &e : seen_) {
-        const auto from = e.s->belt ? driving(e.s->belt) : std::nullopt;
-        if (!from) continue;
-        if (off(beltRun(*from, driven(e))) < near) return {Hit::Belt, e.s->id, 0, -1, -1};
-    }
+    // A belt, in the ground or beside the stack that drives it.
+    if (const PartId of = beltUnder(w, near)) return {Hit::Belt, of, 0, -1, -1};
     return hit;
 }
 
@@ -606,11 +689,11 @@ void Canvas::hover(QPointF screen) {
         break;
     case Hit::PartBody:
         setCursor(Qt::OpenHandCursor);
-        Q_EMIT said(describe(*doc_.part(h.part)));
+        Q_EMIT said(describe(*shown_.part(h.part)));
         break;
     case Hit::Hole:
         setCursor(Qt::PointingHandCursor);
-        Q_EMIT said(doc_.part(h.part)->pegs.value(h.hole) ? QStringLiteral("A peg. Click to change its length: longer is louder, and after the shortest it comes out")
+        Q_EMIT said(shown_.part(h.part)->pegs.value(h.hole) ? QStringLiteral("A peg. Click to change its length: longer is louder, and after the shortest it comes out")
                                                            : QStringLiteral("An empty hole. Click to plug a peg in"));
         break;
     case Hit::Width: setCursor(Qt::SizeHorCursor); Q_EMIT said(QStringLiteral("Drag to make the drum wider, and lower, or narrower, and higher")); break;
@@ -620,7 +703,10 @@ void Canvas::hover(QPointF screen) {
     case Hit::Mark: setCursor(Qt::PointingHandCursor); Q_EMIT said(QStringLiteral("Click to put the brake on or take it off. A braked sculpture stands still and silent")); break;
     case Hit::Foot: setCursor(Qt::SizeAllCursor); Q_EMIT said(QStringLiteral("The foot. Drag to move the sculpture: left and right on the floor is left and right in the sound")); break;
     case Hit::Pulley: setCursor(Qt::OpenHandCursor); Q_EMIT said(QStringLiteral("Drag a belt from here to the foot of another sculpture, and this will turn it")); break;
-    case Hit::Ear: setCursor(Qt::OpenHandCursor); Q_EMIT said(QStringLiteral("Drag from here to a drum, and the gate will hear it. Drag to one that it hears already to stop")); break;
+    case Hit::Ear: setCursor(Qt::OpenHandCursor); Q_EMIT said(QStringLiteral("Drag from here to a drum or a totem, and this will hear it. Drag to one that it hears already to stop")); break;
+    case Hit::Number: setCursor(Qt::SizeVerCursor); Q_EMIT said(QStringLiteral("A number. Drag it up or down to change it, as it plays, or sideways to take it somewhere else")); break;
+    case Hit::Block: setCursor(Qt::OpenHandCursor); Q_EMIT said(QStringLiteral("Drag to take this block out, onto any totem or the floor. With Alt, a copy. With Shift, the whole totem. N adds a new one")); break;
+    case Hit::Empty: setCursor(Qt::PointingHandCursor); Q_EMIT said(QStringLiteral("An empty place. Click to choose what goes in it, or drop a block here")); break;
     case Hit::Belt: setCursor(Qt::OpenHandCursor); Q_EMIT said(QStringLiteral("A belt from %1. Drag it to another foot, or to open floor to take it off").arg(driverOf(h.sculpture))); break;
     case Hit::Nothing: unsetCursor(); Q_EMIT said({}); break;
     }
@@ -630,6 +716,12 @@ void Canvas::mousePressEvent(QMouseEvent *ev) {
     setFocus();
     if (ev->button() != Qt::LeftButton && ev->button() != Qt::MiddleButton) return;
     rebuild();
+    if (pickup_) {                                  // it is already in the hand, and goes down as the button comes up
+        lastAt_ = ev->position();
+        if (grab_ == Grab::Carry) aim(lastAt_);
+        else { keyed_ = false; aimBlock(lastAt_); }
+        return;
+    }
     pressAt_ = lastAt_ = ev->position();
     pressMods_ = ev->modifiers();
     moved_ = false;
@@ -648,7 +740,7 @@ void Canvas::mousePressEvent(QMouseEvent *ev) {
     }
 }
 
-void Canvas::beginCarry(QMouseEvent *ev) {
+void Canvas::beginCarry(Qt::KeyboardModifiers mods) {
     carried_ = Sculpture{};
     carried_.foot = false;
     ghosts_.clear();
@@ -660,10 +752,10 @@ void Canvas::beginCarry(QMouseEvent *ev) {
         newFoot_ = t.foot;
         carried_.foot = t.foot;
         if (!t.foot) carried_.stack = {t.proto};
-        grabOffset_ = QPointF(0, t.foot ? -form::footHeight / 2 : -form::height(t.proto) / 2);
+        grabOffset_ = QPointF(0, t.foot ? -form::footHeight / 2 : -std::min(form::height(t.proto) / 2, 18.0));     // a tall one is held near its foot, which is what is aimed
     } else {
-        alone_ = (ev->modifiers() | pressMods_) & Qt::ShiftModifier;
-        copy_ = (ev->modifiers() | pressMods_) & Qt::AltModifier;
+        alone_ = (mods | pressMods_) & Qt::ShiftModifier;
+        copy_ = (mods | pressMods_) & Qt::AltModifier;
         Document scratch = doc_;
         if (!scratch.take(pressed_.part, alone_, &carried_.stack)) { grab_ = Grab::None; return; }
         if (!copy_) collect(carried_.stack, &ghosts_);
@@ -678,7 +770,7 @@ void Canvas::aim(QPointF screen) {
     carryAt_ = toWorld(screen) - grabOffset_;
     carried_.x = carryAt_.x();
     carried_.y = carryAt_.y();
-    toRack_ = screen.x() < kRack;
+    toRack_ = screen.x() < rack();
     seats_.clear();
     target_.reset();
     if (newFoot_ || toRack_) {
@@ -726,7 +818,7 @@ void Canvas::aim(QPointF screen) {
     if (target_) {
         const QString below = nameAt(target_->where.in, target_->where.index - 1), above = nameAt(target_->where.in, target_->where.index);
         const Kind k = carried_.stack.front().kind;
-        const QString follows = k == Kind::Gear ? QStringLiteral(" It will bend time for everything above it") : k == Kind::Gate ? QStringLiteral(" It will let through the notes above it, or not") : k == Kind::Cam ? QStringLiteral(" Everything above it will follow") : k == Kind::Landing ? QStringLiteral(" Everything above it will turn as if it stood lower down, free of what is just below") : QString();
+        const QString follows = k == Kind::Gear ? QStringLiteral(" It will bend time for everything above it") : k == Kind::Gate ? QStringLiteral(" It will let through the notes above it, or not") : k == Kind::Totem ? QStringLiteral(" What is below will turn its clock and bend its notes") : k == Kind::Cam ? QStringLiteral(" Everything above it will follow") : k == Kind::Landing ? QStringLiteral(" Everything above it will turn as if it stood lower down, free of what is just below") : QString();
         const auto around = doc_.castsAround(target_->where.in);
         const QString also = around.isEmpty() ? follows : follows + QStringLiteral(" Every casting %1 will have it").arg(mouldName(around.front().second));
         if (above.isEmpty()) Q_EMIT said(QStringLiteral("Let go to stand it on %1.").arg(below.isEmpty() ? QStringLiteral("the floor") : below) + also);
@@ -773,14 +865,19 @@ void Canvas::drop() {
 }
 
 void Canvas::cancel() {
-    if (grab_ == Grab::Carry || grab_ == Grab::Belt || grab_ == Grab::Ear) unsetCursor();
+    if (grab_ == Grab::Carry || grab_ == Grab::Belt || grab_ == Grab::Ear || grab_ == Grab::Block) unsetCursor();
     grab_ = Grab::None;
+    pickup_ = keyed_ = false;
     ghosts_.clear();
     beltFrom_ = beltOf_ = beltTo_ = earTo_ = 0;
     seats_.clear();
     target_.reset();
     carried_ = Sculpture{};
-    toRack_ = false;
+    toRack_ = blocked_ = false;
+    hold_ = {};
+    fits_.clear();
+    goal_.reset();
+    over_ = 0;
     update();
 }
 
@@ -805,12 +902,17 @@ void Canvas::mouseMoveEvent(QMouseEvent *ev) {
             } else if (pressed_.what == Hit::Ear) {
                 grab_ = Grab::Ear;
                 setCursor(Qt::ClosedHandCursor);
-            } else beginCarry(ev);
+            } else if ((pressed_.what == Hit::Block || (pressed_.what == Hit::Number && std::fabs(at.x() - pressAt_.x()) > std::fabs(at.y() - pressAt_.y()))) && !((ev->modifiers() | pressMods_) & Qt::ShiftModifier)) {
+                beginBlock(pressed_.part, pressed_.hole, (ev->modifiers() | pressMods_) & Qt::AltModifier);
+            } else if (pressed_.what == Hit::Number && !((ev->modifiers() | pressMods_) & Qt::ShiftModifier)) {
+                grab_ = Grab::Number;
+                startCode_ = shown_.part(pressed_.part)->face();
+            } else beginCarry(ev->modifiers());
         }
     }
     const QPointF moved = (at - pressAt_) / zoom_;
     switch (grab_) {
-    case Grab::Pan: pan_ += delta; break;
+    case Grab::Pan: look(zoom_, pan_ + delta); break;
     case Grab::Sculpture:
         edit([&](Document &d) {
             Sculpture *s = d.sculpture(pressed_.sculpture);
@@ -840,9 +942,25 @@ void Canvas::mouseMoveEvent(QMouseEvent *ev) {
         }, QStringLiteral("height"));
         Q_EMIT said(QStringLiteral("Rings for %1 s").arg(doc_.part(pressed_.part)->ring, 0, 'f', 2));
         break;
+    case Grab::Number: {
+        // A whole number goes by ones, and one with places after the point by its last place.
+        const totem::CarvedPtr was = totem::carve(startCode_);
+        const totem::Node &n = was->nodes[size_t(pressed_.hole)];
+        const int point = int(n.value.indexOf(u'.')), places = point < 0 || n.value.contains(u'e', Qt::CaseInsensitive) ? 0 : int(n.value.size()) - point - 1;
+        const double value = n.num + std::round((pressAt_.y() - at.y()) / 5) * std::pow(10.0, -places);
+        const QString written = QString::number(value, 'f', places), next = totem::withNumber(*was, pressed_.hole, written);
+        if (!totem::carve(next)->readable()) { Q_EMIT said(totem::carve(next)->error); break; }
+        edit([&](Document &d) {
+            Part *p = d.part(pressed_.part);
+            return p && p->face() != next && write(*p, next);
+        }, QStringLiteral("number"));
+        Q_EMIT said(written);
+        break;
+    }
     case Grab::Carry: aim(at); break;
     case Grab::Belt: aimBelt(at); break;
     case Grab::Ear: aimEar(at); break;
+    case Grab::Block: keyed_ = false; aimBlock(at); break;
     default: break;
     }
     update();
@@ -852,6 +970,7 @@ void Canvas::mouseReleaseEvent(QMouseEvent *ev) {
     const Grab was = grab_;
     if (was == Grab::Carry) { drop(); hover(ev->position()); return; }
     if (was == Grab::Belt) { lastAt_ = ev->position(); rebuild(); aimBelt(lastAt_); dropBelt(); hover(ev->position()); return; }
+    if (was == Grab::Block) { lastAt_ = ev->position(); rebuild(); aimBlock(lastAt_); dropBlock(); hover(ev->position()); return; }
     if (was == Grab::Ear) {
         const PartId gate = pressed_.part, to = earTo_;
         cancel();
@@ -864,7 +983,14 @@ void Canvas::mouseReleaseEvent(QMouseEvent *ev) {
     if (!moved_) {
         switch (pressed_.what) {
         case Hit::Nothing: select(0); break;
-        case Hit::PartBody: select(pressed_.part); break;
+        case Hit::PartBody:
+            select(pressed_.part);
+            // The block that was clicked, when it is near enough to tell which that is.
+            if (const Hit h = zoom_ >= kWords ? hitTest(ev->position()) : Hit{}; h.part == pressed_.part && (h.what == Hit::Block || h.what == Hit::Number || h.what == Hit::Empty)) selectBlock(h.part, h.hole);
+            break;
+        case Hit::Block:
+        case Hit::Number: selectBlock(pressed_.part, pressed_.hole); break;
+        case Hit::Empty: selectBlock(pressed_.part, pressed_.hole); choose(pressed_.part, {pressed_.hole, -1, 0}, false, ev->position()); break;
         case Hit::Foot:
         case Hit::Belt: select(pressed_.sculpture); break;
         case Hit::Mark: select(pressed_.sculpture); toggleBrake(); break;
@@ -889,23 +1015,22 @@ void Canvas::leaveEvent(QEvent *) {
 }
 
 void Canvas::wheelEvent(QWheelEvent *ev) {
-    if (!ev->pixelDelta().isNull() && !(ev->modifiers() & Qt::ControlModifier)) pan_ += ev->pixelDelta();
-    else {
-        const QPointF c = ev->position(), world = toWorld(c);
-        zoom_ = std::clamp(zoom_ * std::pow(1.0015, ev->angleDelta().y()), 0.25, 4.0);
-        pan_ = c - world * zoom_;
-    }
-    update();
+    if (!ev->pixelDelta().isNull() && !(ev->modifiers() & Qt::ControlModifier)) look(zoom_, pan_ + ev->pixelDelta());
+    else zoomAt(zoom_ * std::pow(1.0015, ev->angleDelta().y()), ev->position());
 }
 
 bool Canvas::event(QEvent *ev) {
+    if (ev->type() == QEvent::KeyPress) {           // Tab goes from totem to totem, as in Totems. E, or Enter on a part, goes to the bench
+        const int k = static_cast<QKeyEvent *>(ev)->key();
+        if ((k == Qt::Key_Tab || k == Qt::Key_Backtab) && !(static_cast<QKeyEvent *>(ev)->modifiers() & (Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier))) {
+            keyPressEvent(static_cast<QKeyEvent *>(ev));
+            return true;
+        }
+    }
     if (ev->type() == QEvent::NativeGesture) {
         auto *g = static_cast<QNativeGestureEvent *>(ev);
         if (g->gestureType() == Qt::ZoomNativeGesture) {
-            const QPointF c = g->position(), world = toWorld(c);
-            zoom_ = std::clamp(zoom_ * (1 + g->value()), 0.25, 4.0);
-            pan_ = c - world * zoom_;
-            update();
+            zoomAt(zoom_ * (1 + g->value()), g->position());
             return true;
         }
     }
@@ -913,15 +1038,73 @@ bool Canvas::event(QEvent *ev) {
 }
 
 void Canvas::keyPressEvent(QKeyEvent *ev) {
-    switch (ev->key()) {
-    case Qt::Key_Escape:
-        if (grab_ != Grab::None) cancel();
+    const bool plain = !(ev->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)), shift = ev->modifiers() & Qt::ShiftModifier;
+    const int k = ev->key();
+    const bool enter = k == Qt::Key_Return || k == Qt::Key_Enter;
+    const double far = shift ? 240 : 80;
+    if (plain) switch (k) {                         // these are the same with something in the hand
+    case Qt::Key_0: fit(); return;
+    case Qt::Key_Equal: case Qt::Key_Plus: zoomBy(1.2); return;
+    case Qt::Key_Minus: zoomBy(1 / 1.2); return;
+    case Qt::Key_I: look(zoom_, pan_ + QPointF(0, far)); return;
+    case Qt::Key_K: look(zoom_, pan_ - QPointF(0, far)); return;
+    case Qt::Key_J: look(zoom_, pan_ + QPointF(far, 0)); return;
+    case Qt::Key_L: look(zoom_, pan_ - QPointF(far, 0)); return;
+    default: break;
+    }
+    if (k == Qt::Key_Escape) {
+        if (grab_ != Grab::None) { cancel(); Q_EMIT said({}); }
         else select(0);
-        break;
+        return;
+    }
+    if (pickup_ && grab_ == Grab::Carry) {
+        if (k == Qt::Key_Left || k == Qt::Key_Down || k == Qt::Key_Backtab) nextSeat(-1);
+        else if (k == Qt::Key_Right || k == Qt::Key_Up || k == Qt::Key_Tab) nextSeat(1);
+        else if (enter && !ev->isAutoRepeat()) drop();
+        return;
+    }
+    if (pickup_ && grab_ == Grab::Block) {
+        if (k == Qt::Key_Left) stepHeld(-1, 0);
+        else if (k == Qt::Key_Right) stepHeld(1, 0);
+        else if (k == Qt::Key_Up) stepHeld(0, -1);
+        else if (k == Qt::Key_Down) stepHeld(0, 1);
+        else if (k == Qt::Key_Tab) tryWays(keyWay_ + 1, 1);
+        else if (k == Qt::Key_Backtab) tryWays(keyWay_ + 4, -1);
+        else if (enter && !ev->isAutoRepeat()) putHeld();
+        return;
+    }
+    if (grab_ != Grab::None) return;                // the mouse has hold of something
+    switch (k) {
     case Qt::Key_Backspace:
-    case Qt::Key_Delete: removeSelected(); break;
-    case Qt::Key_Up: step(1); break;
-    case Qt::Key_Down: step(-1); break;
+    case Qt::Key_Delete: trigger(QStringLiteral("delete")); return;
+    case Qt::Key_Up: step(0, -1); return;
+    case Qt::Key_Down: step(0, 1); return;
+    case Qt::Key_Left: step(-1, 0); return;
+    case Qt::Key_Right: step(1, 0); return;
+    case Qt::Key_Tab: cycle(1); return;
+    case Qt::Key_Backtab: cycle(-1); return;
+    case Qt::Key_Return:
+    case Qt::Key_Enter: if (!ev->isAutoRepeat()) editSelected(); return;
+    default: break;
+    }
+    if (!plain) { QWidget::keyPressEvent(ev); return; }
+    // The letters are those that Totems has for the same things.
+    const Part *p = selectedPart();
+    switch (k) {
+    case Qt::Key_N:
+        if (!selected_) newTotemHere();
+        else if (p && p->kind == Kind::Totem && !shift) { if (!blockAct(QStringLiteral("new"))) addBlock(); }
+        else trigger(QStringLiteral("totemon"));
+        break;
+    case Qt::Key_P: trigger(!selected_ ? QStringLiteral("part") : shift ? QStringLiteral("partunder") : QStringLiteral("parton")); break;
+    case Qt::Key_X: trigger(QStringLiteral("pickup")); break;
+    case Qt::Key_D: trigger(shift ? QStringLiteral("setdown") : QStringLiteral("duplicate")); break;
+    case Qt::Key_A: trigger(QStringLiteral("arm")); break;
+    case Qt::Key_G: trigger(QStringLiteral("level")); break;
+    case Qt::Key_R: if (!ev->isAutoRepeat()) faceSelected(); break;
+    case Qt::Key_E: if (selected_) Q_EMIT benchAsked(); break;
+    case Qt::Key_M: openMenuHere(); break;
+    case Qt::Key_H: Q_EMIT controlsAsked(); break;
     default: QWidget::keyPressEvent(ev);
     }
 }
@@ -930,6 +1113,7 @@ void Canvas::keyPressEvent(QKeyEvent *ev) {
 
 void Canvas::takeCues(qint64 now) {
     if (!player_ || held_) return;
+    takeTurned(now);
     pending_ << player_->takeCues();
     if (!player_->running()) { pending_.clear(); heard_.clear(); }
     for (auto it = pending_.begin(); it != pending_.end();) {
@@ -940,16 +1124,98 @@ void Canvas::takeCues(qint64 now) {
         a.struck = it->onsetNs;
         a.strength = it->strength * float(it->peg) / kLong;
         heard_[it->drum] = player_->turnsAt(it->onsetNs);
+        scene_.heard(it->amp);
         it = pending_.erase(it);
     }
     anims_.removeIf([now](auto it) { return now - it.value().struck > qint64(kTwangMs + 60) * kMs; });
+}
+
+// ---- The land they stand on
+
+// The hour goes by the beat, so that a faster piece has faster days. After a late frame it goes on from where it was, and does not leap to catch up.
+void Canvas::passTime(qint64 now) {
+    const qint64 gone = std::clamp<qint64>(now - passedAt_, 0, 30 * kMs);
+    passedAt_ = now;
+    if (held_) return;
+    if (player_ && player_->running()) {
+        const qint64 beat = qint64(std::floor(player_->turnsAt(now) * 4));
+        if (beat != beatAt_ && beatAt_ >= 0) scene_.beat();
+        beatAt_ = beat;
+    } else if (beatAt_ >= 0 || scene_.goal() > 0) {
+        beatAt_ = -1;
+        scene_.rest();
+    }
+    if (scene_.sailing()) { scene_.sail(double(gone) * doc_.bpm / 60e9); askForFrame(); }
+}
+
+// Only what has a foot meets the ground. It is as wide as the foot, not as what stands there, which may be moving.
+std::vector<Ground> Canvas::ground() const {
+    std::vector<Base> feet;
+    double lowest = toWorld(QPointF(0, height() * 0.78)).y();
+    bool any = false;
+    for (const Seen &e : seen_) {
+        if (e.s->foot) feet.push_back({e.origin.x() - form::footRadius - 54, e.origin.x() + form::footRadius + 54, e.origin.y()});
+        lowest = any ? std::max(lowest, e.origin.y()) : e.origin.y();
+        any = true;
+    }
+    // Something loose lying near one of them has the same land under it.
+    for (const Seen &e : seen_) {
+        if (e.s->foot || feet.empty()) continue;
+        const Base near = *std::min_element(feet.begin(), feet.end(), [&](const Base &a, const Base &b) { return std::fabs(a.left + a.right - 2 * e.origin.x()) < std::fabs(b.left + b.right - 2 * e.origin.x()); });
+        if (std::fabs(near.y - e.origin.y()) <= 40) feet.push_back({e.origin.x() - e.st.left - 30, e.origin.x() + e.st.right + 30, near.y});
+    }
+    return groundUnder(std::move(feet), lowest);
+}
+
+// All that stands in the light, in squares. A round part is cut into slices.
+std::vector<Shade> Canvas::shades() const {
+    std::vector<Shade> out;
+    for (const Seen &e : seen_) {
+        if (!e.s->foot) continue;
+        const double foot = e.origin.y();
+        const auto box = [&](double left, double right, double top, double bottom) { out.push_back({QRectF(QPointF(left, top), QPointF(right, bottom)), foot}); };
+        box(e.origin.x() - form::footRadius, e.origin.x() + form::footRadius, foot - form::footHeight * 0.55, foot);
+        box(e.origin.x() - form::footRadius * 0.8, e.origin.x() + form::footRadius * 0.8, foot - form::footHeight, foot);
+        for (auto it = e.st.bases.cbegin(); it != e.st.bases.cend(); ++it) {
+            const QPointF base = e.origin + it.value(), top = e.origin + e.st.tops.value(it.key());
+            box(base.x() - 1.6, base.x() + 1.6, top.y() - 12, base.y());
+        }
+        for (const Placed &pl : e.st.parts) {
+            if (pl.part->kind == Kind::Cast || ghosts_.contains(pl.part->id)) continue;     // a frame lets the light through
+            const QPointF axis = e.origin + pl.at;
+            if (pl.part->round) {
+                const QPointF c = axis - QPointF(0, form::centre(*pl.part));
+                constexpr int slices = 24;
+                for (int i = 0; i < slices; ++i) {
+                    const double y = 2 * (i + 0.5) / slices - 1, half = pl.r * std::sqrt(1 - y * y);
+                    box(c.x() - half, c.x() + half, c.y() + pl.r * (y - 1.0 / slices), c.y() + pl.r * (y + 1.0 / slices));
+                }
+                continue;
+            }
+            if (pl.part->kind == Kind::Yoke) { box(axis.x() - pl.armLeft, axis.x() + pl.armRight, axis.y() - pl.h, axis.y()); continue; }
+            box(axis.x() - pl.r, axis.x() + pl.r, axis.y() - pl.h, axis.y());
+            if (pl.part->kind != Kind::Totem) continue;
+            const totem::CarvedPtr c = totem::carve(pl.part->face());
+            for (const totem::Box &b : c->boxes)                 // the items of its lists stand out from its sides
+                if (b.style == totem::Box::Ridge) box(axis.x() + b.rect.left(), axis.x() + b.rect.right(), axis.y() - pl.h + b.rect.top(), axis.y() - pl.h + b.rect.bottom());
+        }
+    }
+    return out;
 }
 
 // ---- What gates hear
 
 QList<PartId> Canvas::drums() const {
     QList<PartId> out;
-    const std::function<void(const Stack &)> all = [&](const Stack &s) { for (const Part &p : s) { if (p.kind == Kind::Drum) out << p.id; all(p.left); all(p.right); } };
+    const std::function<void(const Stack &)> all = [&](const Stack &s) { for (const Part &p : s) { if (sounds(p)) out << p.id; all(p.left); all(p.right); } };
+    for (const Sculpture &s : doc_.sculptures) all(s.stack);
+    return out;
+}
+
+QList<PartId> Canvas::rings(PartId from) const {
+    QList<PartId> out;
+    const Part *me = doc_.part(from);
+    const std::function<void(const Stack &)> all = [&](const Stack &s) { for (const Part &p : s) { if (me && canRing(*me, p)) out << p.id; all(p.left); all(p.right); } };
     for (const Sculpture &s : doc_.sculptures) all(s.stack);
     return out;
 }
@@ -957,17 +1223,26 @@ QList<PartId> Canvas::drums() const {
 QString Canvas::drumName(PartId id) const {
     const Part *me = doc_.part(id);
     if (!me) return {};
+    if (me->kind == Kind::Cam) {
+        int same = 0, mine = 0;
+        const std::function<void(const Stack &)> all = [&](const Stack &s) { for (const Part &p : s) { if (p.kind == Kind::Cam && p.cam == me->cam) { ++same; if (p.id == id) mine = same; } all(p.left); all(p.right); } };
+        for (const Sculpture &s : doc_.sculptures) all(s.stack);
+        return camName(me->cam) + (same > 1 ? QStringLiteral(" cam %1").arg(mine) : QStringLiteral(" cam"));
+    }
     int same = 0, mine = 0;
-    for (PartId d : drums()) if (doc_.part(d)->sound == me->sound) { ++same; if (d == id) mine = same; }
-    return same > 1 ? QStringLiteral("%1 %2").arg(me->sound).arg(mine) : me->sound;
+    for (PartId d : drums()) if (doc_.part(d)->kind == me->kind && doc_.part(d)->sound == me->sound) { ++same; if (d == id) mine = same; }
+    const QString name = me->kind == Kind::Totem ? QStringLiteral("totem") : me->sound;
+    return same > 1 ? QStringLiteral("%1 %2").arg(name).arg(mine) : name;
 }
 
 std::optional<QPointF> Canvas::ear() const {
     const Part *p = doc_.part(selected_);
     QPointF o;
-    const Placed *pl = p && p->kind == Kind::Gate ? placed(selected_, &o) : nullptr;
+    // A totem has one when what is written on it listens.
+    const bool has = p && (p->kind == Kind::Gate || (p->kind == Kind::Totem && (!p->hears.isEmpty() || totem::carve(p->code)->rings)));
+    const Placed *pl = has ? placed(selected_, &o) : nullptr;
     if (!pl) return {};
-    return o + pl->at + QPointF(pl->r + 16, -pl->h / 2);
+    return o + pl->at + QPointF(pl->r + (p->kind == Kind::Totem ? totem::carve(p->face())->overhang : 0) + 16, -pl->h / 2);
 }
 
 QPointF Canvas::earAt(PartId id) const {
@@ -979,24 +1254,112 @@ QPointF Canvas::earAt(PartId id) const {
 void Canvas::aimEar(QPointF screen) {
     carryAt_ = toWorld(screen);
     const Part *over = doc_.part(hitTest(screen).part);
-    earTo_ = over && over->kind == Kind::Drum ? over->id : 0;
-    if (!earTo_) Q_EMIT said(QStringLiteral("Take it to a drum, on this sculpture or any other"));
-    else if (doc_.part(selected_)->hears.contains(earTo_)) Q_EMIT said(QStringLiteral("Let go, and the gate will no longer hear the %1").arg(drumName(earTo_)));
-    else Q_EMIT said(QStringLiteral("Let go, and the gate will hear the %1").arg(drumName(earTo_)));
+    const Part *me = doc_.part(selected_);
+    earTo_ = over && canRing(*me, *over) ? over->id : 0;
+    const QString who = nameOf(*doc_.part(selected_));
+    const bool hears = me->kind == Kind::Gate || !totem::carve(me->code)->rewrites;          // or it has hold of it, to rewrite it
+    if (!earTo_) Q_EMIT said(me->kind == Kind::Gate ? QStringLiteral("Take it to a drum or a totem, on this sculpture or any other") : QStringLiteral("Take it to a drum, a totem or a cam, on this sculpture or any other"));
+    else if (me->hears.contains(earTo_)) Q_EMIT said((hears ? QStringLiteral("Let go, and the %1 will no longer hear the %2") : QStringLiteral("Let go, and the %1 will no longer have hold of the %2")).arg(who, drumName(earTo_)));
+    else Q_EMIT said((hears ? QStringLiteral("Let go, and the %1 will hear the %2") : QStringLiteral("Let go, and the %1 will have hold of the %2")).arg(who, drumName(earTo_)) + (me->kind == Kind::Totem ? QStringLiteral(". It will be number %1").arg(me->hears.size() + 1) : QString()));
 }
 
 // What has sounded by the moment drawn. While it runs, that is what was heard; a moment held still is played up to, silently.
+void Canvas::listenHeld() {
+    if (!held_ || !player_ || (heldFor_ == doc_ && heardTo_ == *held_)) return;
+    heard_.clear();
+    heldFor_ = doc_;
+    heardTo_ = *held_;
+    bool any = false;
+    const std::function<void(const Stack &)> all = [&](const Stack &s) { for (const Part &p : s) { any |= !p.hears.isEmpty(); all(p.left); all(p.right); } };
+    for (const Sculpture &s : doc_.sculptures) all(s.stack);
+    became_ = {};
+    if (!any && !rewriting_) { reshow(); return; }
+    Rewriter r;
+    r.follow(std::make_shared<const Document>(doc_));
+    std::vector<Note> notesHere;
+    const double step = 1.0 / 256;
+    const int n = int(std::min(*held_, 512.0) / step);
+    for (int i = 0; i <= n; ++i) { notesHere.clear(); perform(r, i * step, std::min(*held_, (i + 1) * step), i == 0, player_->registry(), &notesHere, &heard_); }
+    became_ = r.became();
+    reshow();
+}
+
+QString Canvas::hearsText(const Part &t) const {
+    const totem::CarvedPtr c = totem::carve(t.code);
+    const QString how = c->rings && !c->listens ? QStringLiteral("has hold of ") : QStringLiteral("hears ");
+    if (t.hears.isEmpty()) return c->rings ? how + QStringLiteral("nothing yet") : QString();
+    QStringList names;                              // numbered when the code tells them apart
+    for (PartId id : t.hears) names << (c->ears && t.hears.size() > 1 ? QString::number(names.size() + 1) + QStringLiteral(": ") : QString()) + drumName(id);
+    return how + names.join(QStringLiteral(", "));
+}
+
+const Canvas::Told &Canvas::told(const Placed &pl) const {
+    const totem::CarvedPtr c = totem::carve(pl.part->face());
+    const qint64 tick = tickOf(*pl.part, pl.flow);
+    Told &t = told_[pl.part->id];
+    if (t.carved == c && t.tick == tick) return t;
+    t = Told{c, tick, {}, {}};
+    if (!c->ok()) { t.fault = c->error; return t; }
+    const totem::World w = worldOf(*pl.part, pl.flow, tick, false);
+    t.fault = player_ ? soundProblem(*c, player_->registry()) : QString();
+    if (t.fault.isEmpty()) t.fault = totem::reckon(*c, w, totem::Ask::Notes).error;
+    if (!t.fault.isEmpty()) return t;
+    // Which item of a list is being read, where that is worked out: the place is asked for, once for each such list.
+    int asked = -1;
+    for (const totem::Box &b : c->boxes) {
+        if (b.reads < 0 || b.reads == asked) continue;
+        asked = b.reads;
+        const totem::Outcome o = totem::reckon(*c, w, totem::Ask::Notes, b.reads);
+        bool ok = false;
+        const double at = o.watched.toDouble(&ok);
+        const int list = c->nodes[size_t(b.node)].parent, count = int(c->nodes[size_t(list)].kids.size());
+        if (ok && o.ok && std::floor(at) == at) t.read.insert(list, int(std::fmod(std::fmod(at, count) + count, count)));
+    }
+    return t;
+}
+
+QString Canvas::fault(PartId id) const {
+    const Placed *pl = placed(id);
+    if (!pl || pl->part->kind != Kind::Totem) return {};
+    const QString wrong = told(*pl).fault;
+    return wrong.isEmpty() && became_.skipped.contains(id) ? QStringLiteral("Not done: ") + became_.skipped.value(id) : wrong;
+}
+
+QPointF Canvas::numberAt(PartId id, int nth) const {
+    const_cast<Canvas *>(this)->rebuild();
+    QPointF o;
+    const Placed *pl = placed(id, &o);
+    if (!pl || pl->part->kind != Kind::Totem) return {};
+    const totem::CarvedPtr c = totem::carve(pl->part->face());
+    for (const totem::Box &b : c->boxes)
+        if (c->nodes[size_t(b.node)].tag == totem::Tag::Number && nth-- == 0) return toScreen(o + pl->at - QPointF(0, pl->h) + b.rect.center());
+    return {};
+}
+
+QPointF Canvas::blockAt(PartId id, const QString &text, int nth) const {
+    const_cast<Canvas *>(this)->rebuild();
+    QPointF o;
+    const Placed *pl = placed(id, &o);
+    if (!pl || pl->part->kind != Kind::Totem) return {};
+    const totem::CarvedPtr c = totem::carve(pl->part->face());
+    for (const totem::Box &b : c->boxes)                        // by its word, clear of what may be written beside it
+        if (totem::textOf(*c, b.node).simplified() == text && nth-- == 0) return toScreen(o + pl->at - QPointF(0, pl->h) + QPointF(b.header.left() + 5, b.header.center().y()));
+    return {};
+}
+
+QPointF Canvas::slotAt(PartId id, const totem::Slot &s) const {
+    const_cast<Canvas *>(this)->rebuild();
+    QPointF o;
+    const Placed *pl = placed(id, &o);
+    if (!pl || pl->part->kind != Kind::Totem) return {};
+    const totem::CarvedPtr c = totem::carve(pl->part->face());
+    for (const totem::Spot &spot : totem::spotsOf(*c)) if (spot.slot == s) return toScreen(o + pl->at - QPointF(0, pl->h) + spot.line.center());
+    return {};
+}
+
 bool Canvas::openNow(const Part &g) {
     if (g.hears.isEmpty()) return true;
-    if (held_ && player_ && (heldFor_ != doc_ || heardTo_ != *held_)) {
-        heard_.clear();
-        std::vector<Note> notesHere;
-        const double step = 1.0 / 256;
-        const int n = int(std::min(*held_, 512.0) / step);
-        for (int i = 0; i <= n; ++i) { notesHere.clear(); notes(doc_, i * step, std::min(*held_, (i + 1) * step), i == 0, player_->registry(), &notesHere, &heard_); }
-        heldFor_ = doc_;
-        heardTo_ = *held_;
-    }
+    listenHeld();
     const double now = floorTurns(), within = std::max(double(g.a) / g.b, 1.0 / 24);      // long enough to see
     bool heard = false;
     for (PartId id : g.hears) if (const auto it = heard_.constFind(id); it != heard_.cend()) heard |= now >= *it && now - *it <= within;
@@ -1015,7 +1378,7 @@ QString Canvas::gateText(const Part &g) const {
 void Canvas::drawEars(QPainter &p, qint64 now) {
     for (const Seen &e : std::as_const(seen_))
         for (const Placed &g : e.st.parts) {
-            if (g.part->kind != Kind::Gate || ghosts_.contains(g.part->id)) continue;
+            if (!listens(*g.part) || ghosts_.contains(g.part->id)) continue;
             for (PartId id : g.part->hears) {
                 QPointF o;
                 const Placed *d = placed(id, &o);
@@ -1036,7 +1399,7 @@ void Canvas::drawEars(QPainter &p, qint64 now) {
                 }
                 const auto a = anims_.constFind(id);
                 const double lit = a == anims_.constEnd() ? 0 : std::max(0.0, 1 - double(now - a->struck) / (kFlashMs * kMs));
-                const QColor c = selected_ == g.part->id || selected_ == id ? paint::accent : paint::others;
+                const QColor c = selected_ == g.part->id || selected_ == id ? paint::bright : paint::thread;
                 p.setPen(Qt::NoPen);
                 p.setBrush(c);
                 // Dots, as one lot of small squares, which swell as the drum sounds. This is drawn at every frame, and any pen along the whole line,
@@ -1056,12 +1419,95 @@ void Canvas::drawEars(QPainter &p, qint64 now) {
         }
 }
 
+// Where a list or a number is on the floor: its place on a totem, or the whole of a cam or a drum.
+QRectF Canvas::placeAt(const Place &at) const {
+    QPointF o;
+    const Placed *pl = placed(at.part, &o);
+    if (!pl) return {};
+    o += pl->at - QPointF(0, pl->h);
+    if (pl->part->kind == Kind::Totem && !at.name.isEmpty()) {
+        const totem::CarvedPtr c = totem::carve(pl->part->face());
+        const int node = c->readable() ? totem::placeOf(*c, at.name, at.nth) : -1;
+        for (const totem::Box &b : c->boxes) if (b.node == node) return b.rect.translated(o);
+    }
+    return QRectF(o - QPointF(pl->r, 0), QSizeF(2 * pl->r, pl->h));
+}
+
+// What the totems are changing. Something that has just been rewritten is bright for a moment. The two lists of a handover hop across to each
+// other's places, a hop to a beat of the clock that called it, with the beats that are left on them, and land as the sound changes.
+void Canvas::drawRewriting(QPainter &p) {
+    if (became_.empty()) return;
+    const double now = floorTurns();
+    for (auto it = became_.parts.cbegin(); it != became_.parts.cend(); ++it) {
+        const double ago = now - it->at;
+        if (ago < 0 || ago > 0.14 || ghosts_.contains(it.key())) continue;
+        const QRectF at = placeAt({it.key(), it->name, it->nth});
+        const double k = 1 - ago / 0.14;
+        // An outline and no more: what it has become can be read from the first moment, and it is not taken for asleep.
+        p.setBrush(Qt::NoBrush);
+        for (const auto &[colour, wide] : {std::pair{paint::ink, 4.4}, std::pair{paint::edits, 2.4}}) {
+            QColor c = colour;
+            c.setAlphaF(float(k));
+            p.setPen(QPen(c, wide, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+            p.drawRect(at.adjusted(-1, -1, 1, 1));
+        }
+    }
+    QFont f = p.font();
+    f.setPixelSize(10);
+    f.setBold(true);
+    p.setFont(f);
+    for (const Coming &c : became_.coming) {
+        const Placed *by = placed(c.by);
+        if (!by) continue;
+        const double turned = by->flow.turns * by->part->a, beat = std::max(1.0, by->part->a / 4.0);
+        const double part = by->flow.back ? std::ceil(turned) - turned : turned - std::floor(turned), gone = std::min(double(c.total), c.total - c.left + part);
+        const int hops = std::max(1, int(std::ceil(c.total / beat - 1e-9)));
+        const double at = gone / c.total * hops, whole = std::min(std::floor(at), hops - 1.0), u = std::clamp((at - whole - 0.4) / 0.6, 0.0, 1.0), step = u * u * (3 - 2 * u);
+        const QRectF a = placeAt(c.a), b = placeAt(c.b);
+        const auto across = [&](const QRectF &from, const QRectF &to, const Place &what) {
+            const QLineF way(from.center(), to.center());
+            const QPointF off = way.length() > 0 ? QPointF(-way.dy(), way.dx()) / way.length() * 26 : QPointF();        // each keeps to its own right, so they pass
+            const auto along = [&](double k) { return way.pointAt(k) + off * std::sin(std::numbers::pi * k); };
+            p.setPen(Qt::NoPen);
+            for (int h = 0; h <= hops; ++h) { p.setBrush(h <= whole ? paint::chalk : paint::guide); p.drawEllipse(along(double(h) / hops), 1.8, 1.8); }
+            const QPointF here = along((whole + step) / hops) - QPointF(0, 12 * std::sin(std::numbers::pi * step));
+            // The list, small: as many ridges as it has items, each as far out as it is large.
+            QList<double> items;
+            if (const Placed *pl = placed(what.part)) {
+                if (pl->part->kind == Kind::Totem) {
+                    const totem::CarvedPtr code = totem::carve(pl->part->code);
+                    const int node = code->ok() ? totem::placeOf(*code, what.name, what.nth) : -1;
+                    if (node >= 0) for (int k : code->nodes[size_t(node)].kids) items << code->nodes[size_t(k)].num;
+                } else if (pl->part->kind == Kind::Cam) for (int v : pl->part->steps) items << v;
+                else for (quint8 v : pl->part->pegs) items << v;
+            }
+            if (items.isEmpty()) items << 0;
+            const double lo = *std::min_element(items.cbegin(), items.cend()), hi = *std::max_element(items.cbegin(), items.cend());
+            const double each = std::min(3.4, 40.0 / double(items.size())), high = each * double(items.size()) + 6;
+            const QRectF chip(here - QPointF(17, high / 2), QSizeF(34, high));
+            p.setPen(QPen(paint::ink, 1));
+            p.setBrush(paint::lists);
+            p.drawRect(chip);
+            p.setPen(Qt::NoPen);
+            p.setBrush(paint::edits);
+            for (int i = 0; i < items.size(); ++i) {
+                const double w = 8 + 20 * (hi > lo ? (items[i] - lo) / (hi - lo) : 0.4);
+                p.drawRect(QRectF(here.x() - w / 2, chip.top() + 3 + i * each, w, each - 0.7));
+            }
+            const QRectF tag(chip.right() - 5, chip.top() - 9, 15, 15);
+            p.setPen(QPen(paint::ink, 1));
+            p.drawEllipse(tag);
+            p.drawText(tag, Qt::AlignCenter, QString::number(hops - int(whole)));
+        };
+        across(a, b, c.a);
+        across(b, a, c.b);
+    }
+}
+
 void Canvas::drawEarInHand(QPainter &p) {
     const auto at = ear();
     if (!at) return;
-    QPointF o;
-    const Placed *g = placed(selected_, &o);
-    const QPointF side = o + g->at + QPointF(g->r, -g->h / 2);
+    const QPointF side(at->x() - 16, at->y());
     const bool out = grab_ == Grab::Ear, hot = out || hover_.what == Hit::Ear;
     p.setPen(QPen(paint::others, 1.6));
     p.setBrush(Qt::NoBrush);
@@ -1093,7 +1539,11 @@ bool Canvas::heeded(const Part &tone) const {
 void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
     const Sculpture &s = *e.s;
     p.save();
-    if (s.foot && !e.drive.turning) p.setOpacity(0.62);
+    if (s.foot && !e.drive.turning) {                                               // standing still: dimmed, with nothing behind showing through
+        for (const Placed &pl : e.st.parts) if (pl.part->kind != Kind::Cast) p.fillPath(silhouette(pl, e.origin), paint::slate);
+        p.fillRect(QRectF(e.origin.x() - form::footRadius, e.origin.y() - form::footHeight * 0.55, 2 * form::footRadius, form::footHeight * 0.55), paint::slate);
+        p.setOpacity(0.62);
+    }
     drawFoot(p, e.origin, s.braked, !s.foot, footOf(s));
     // A casting stands on the axle it is slipped onto, and has no wire of its own.
     QHash<quint64, quint64> outer;
@@ -1103,7 +1553,7 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
         for (auto it = e.st.bases.cbegin(); it != e.st.bases.cend(); ++it) {         // the axles, seen wherever a lift opens a gap
             if (outer.contains(it.key())) continue;
             const QPointF base = e.origin + it.value(), top = e.origin + e.st.tops.value(it.key());
-            p.setPen(QPen(paint::iron, 3.2, Qt::SolidLine, Qt::RoundCap));
+            p.setPen(QPen(paint::steel, 3.2, Qt::SolidLine, Qt::RoundCap));
             p.drawLine(base, top - QPointF(0, 10));
         }
     for (const Placed &pl : e.st.parts) {
@@ -1114,6 +1564,10 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
         look.ghost = ghosts_.contains(pl.part->id);
         look.still = !e.drive.turning;
         if (pl.part->kind == Kind::Gate) look.open = openNow(*pl.part);
+        if (pl.part->kind == Kind::Totem) {
+            look.tick = tickOf(*pl.part, pl.flow);
+            look.read = told(pl).read;
+        }
         if (const auto a = anims_.constFind(pl.part->id); a != anims_.constEnd()) {
             look.struck = float(std::max(0.0, 1 - double(now - a->struck) / (kFlashMs * kMs))) * a->strength;
             for (qint64 t : a->holes) look.flash << float(t ? std::max(0.0, 1 - double(now - t) / (kFlashMs * kMs)) : 0);
@@ -1124,19 +1578,25 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
         if (pl.travel > 0 && !look.ghost) {
             // How low and how high it goes on its pole. The part above sits on the top line, and does not move.
             const double x = e.origin.x() + pl.at.x(), low = e.origin.y() + pl.at.y() + pl.ride, high = low - pl.travel - pl.h;
-            p.setPen(QPen(QColor(0, 0, 0, 70), 0.8, Qt::DashLine));
+            p.setPen(QPen(paint::guide, 0.8, Qt::DashLine));
             p.setBrush(Qt::NoBrush);
             p.drawRect(QRectF(x - pl.r, high, 2 * pl.r, low - high));
-            p.setPen(QPen(paint::ink, 1.4, Qt::SolidLine, Qt::FlatCap));
+            p.setPen(QPen(paint::chalk, 1.4, Qt::SolidLine, Qt::FlatCap));
             for (const double y : {low, high}) for (const double side : {-1.0, 1.0}) p.drawLine(QPointF(x + side * pl.r, y), QPointF(x + side * (pl.r + 5), y));
         }
-        if (!open) {
+        if (pl.part->tall > pl.h + 1 && pl.part->kind == Kind::Totem && !look.ghost) {        // room for the longest list that can come here
+            p.setPen(QPen(paint::guide, 0.8, Qt::DashLine));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(QRectF(e.origin.x() + pl.at.x() - pl.r, e.origin.y() + pl.at.y() - pl.part->tall, 2 * pl.r, pl.part->tall - pl.h));
+        }
+        const bool faint = !open || pl.part->asleep;
+        if (faint) {
             if (pl.part->round) {
                 QPainterPath under;
                 under.addEllipse(e.origin + pl.at - QPointF(0, form::centre(*pl.part)), pl.r, pl.r);
-                p.fillPath(under, paint::wall);
-            } else if (pl.part->kind != Kind::Cast) p.fillRect(QRectF(e.origin.x() + pl.at.x() - pl.r, e.origin.y() + pl.at.y() - pl.h, 2 * pl.r, pl.h), paint::wall);   // no axle showing through
-            p.setOpacity(full * 0.3);
+                p.fillPath(under, paint::slate);
+            } else if (pl.part->kind != Kind::Cast) p.fillRect(QRectF(e.origin.x() + pl.at.x() - pl.r, e.origin.y() + pl.at.y() - pl.h, 2 * pl.r, pl.h), paint::slate);   // no axle showing through
+            p.setOpacity(full * (open ? 0.42 : 0.3));
         }
         drawPart(p, pl, e.origin, look);
         p.setOpacity(full);
@@ -1146,7 +1606,7 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
             if (outer.contains(it.key())) continue;
             const QPointF base = e.origin + it.value(), top = e.origin + e.st.tops.value(it.key()) - QPointF(0, 10);
             p.setPen(Qt::NoPen);
-            p.setBrush(paint::iron);
+            p.setBrush(paint::steel);
             p.drawEllipse(top, 3.2, 3.2);
             if (std::fabs(top.y() + 10 - base.y()) < 0.5) continue;               // nothing on this stack yet
             // The wire down the front. A peg plucks it as it passes, and it shows.
@@ -1175,9 +1635,11 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
             };
             double from = top.y();
             for (auto part = e.st.parts.crbegin(); part != e.st.parts.crend(); ++part) {
-                if (!part->part->round || axle(stackKey(part->in)) != it.key()) continue;
+                // And it stops at the top of a totem, which has writing where a rim would be.
+                const bool carved = part->part->kind == Kind::Totem;
+                if ((!part->part->round && !carved) || axle(stackKey(part->in)) != it.key()) continue;
                 const double under = e.origin.y() + part->at.y();
-                run(from, under - form::centre(*part->part));
+                run(from, under - (carved ? part->h : form::centre(*part->part)));
                 from = under;
             }
             run(from, base.y());
@@ -1187,34 +1649,6 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
             p.setPen(QPen(QColor(255, 255, 255, 110), 0.5));
             p.drawPath(wire.translated(0.8, 0));
         }
-    if (labels_) {
-        // A few words beside each gear, clear of whatever is stacked on it.
-        QFont f = p.font();
-        f.setPixelSize(9);
-        p.setFont(f);
-        for (const Placed &pl : e.st.parts) {
-            QString text = pl.part->kind == Kind::Gate ? gateText(*pl.part) : label(*pl.part);
-            if (isClutch(*pl.part) && !pl.part->steps.value(frontStep(*pl.part, pl.flow))) text += QStringLiteral(" · out");
-            if (isStriker(*pl.part) && !pl.flow.knock.on) text += QStringLiteral(" · no drum below");
-            if (isTone(*pl.part) && !heeded(*pl.part)) text += QStringLiteral(" · no drum above has it");
-            if (pl.part->kind == Kind::Cam && pl.part->cam == CamKind::Climb)
-                text = (pl.part->c == 2 ? QStringLiteral("only storey %1") : QStringLiteral("up to storey %1")).arg(pl.part->steps.value(frontStep(*pl.part, pl.flow))) + (text.isEmpty() ? QString() : u'\n' + text);
-            if (text.isEmpty() || ghosts_.contains(pl.part->id)) continue;
-            double clear = pl.r + (pl.part->kind == Kind::Drum && pl.part->id == selected_ ? 9 : pl.part->kind == Kind::Gate && pl.part->id == selected_ ? 24 : 0);      // and of the handle
-            for (const Placed &other : e.st.parts)
-                if (other.in == pl.in && std::abs(other.index - pl.index) == 1) clear = std::max(clear, other.r * 0.92);
-            for (const Placed &frame : e.st.parts)                                   // and outside any casting it is in
-                if (frame.part->kind == Kind::Cast && contains(frame.part->left, pl.part->id)) clear = std::max(clear, frame.at.x() + frame.armRight - pl.at.x());
-            const QPointF at = e.origin + pl.at + QPointF(clear + 7, -form::centre(*pl.part) + 3);
-            p.setPen(QPen(QColor(0, 0, 0, 50), 0.6));
-            p.drawLine(e.origin + pl.at + QPointF(pl.r + 2, -form::centre(*pl.part)), at + QPointF(-2, -3));
-            // What a gate hears is on a line that may run just here.
-            if (pl.part->kind == Kind::Gate) p.fillRect(QRectF(at + QPointF(-1, -9), QSizeF(p.fontMetrics().horizontalAdvance(text) + 2, 12)), paint::wall);
-            p.setPen(paint::faint);
-            const QStringList lines = text.split(u'\n');
-            for (int i = 0; i < lines.size(); ++i) p.drawText(at + QPointF(0, (i - (lines.size() - 1) / 2.0) * 11), lines[i]);
-        }
-    }
     p.restore();
 
     // What is pointed at, and what is selected. The other castings of a selected mould are ringed too: they change with it.
@@ -1234,12 +1668,11 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
             p.drawPath(silhouette(pl, e.origin, 2.5));
         }
         if (id == hover_.part && grab_ == Grab::None && id != selected_) {
-            p.setPen(QPen(QColor(0, 0, 0, 70), 1.2));
+            p.setPen(QPen(paint::guide, 1.4));
             p.drawPath(silhouette(pl, e.origin, 1.5));
         }
         if (id != selected_) continue;
-        p.setPen(QPen(paint::accent, 1.8));
-        p.drawPath(silhouette(pl, e.origin, 2.5));
+        for (const auto &[colour, wide] : {std::pair{paint::chalk, 4.2}, std::pair{paint::accent, 2.2}}) { p.setPen(QPen(colour, wide)); p.drawPath(silhouette(pl, e.origin, 2.8)); }
         if (pl.part->kind == Kind::Drum) {
             const QPointF axis = e.origin + pl.at;
             p.setBrush(Qt::white);
@@ -1250,7 +1683,7 @@ void Canvas::drawSculpture(QPainter &p, const Seen &e, qint64 now) {
         }
     }
     if (s.foot && (selected_ == s.id || (hover_.sculpture == s.id && (hover_.what == Hit::Foot || hover_.what == Hit::Mark) && grab_ == Grab::None))) {
-        p.setPen(QPen(selected_ == s.id ? paint::accent : QColor(0, 0, 0, 70), selected_ == s.id ? 1.8 : 1.2));
+        p.setPen(QPen(selected_ == s.id ? paint::accent : paint::guide, selected_ == s.id ? 1.8 : 1.2));
         Placed foot;
         Part none;
         foot.part = &none;
@@ -1273,7 +1706,7 @@ void Canvas::drawCarried(QPainter &p) {
             for (int i : {s.where.index - 1, s.where.index})
                 if (stack && i >= 0 && i < int(stack->size())) r = std::max(r, form::radius((*stack)[size_t(i)]) + 9);
         }
-        p.setPen(QPen(chosen ? paint::accent : QColor(0, 0, 0, 60), chosen ? 2.4 : 1, chosen ? Qt::SolidLine : Qt::DashLine));
+        p.setPen(QPen(chosen ? paint::accent : paint::guide, chosen ? 2.4 : 1, chosen ? Qt::SolidLine : Qt::DashLine));
         p.setBrush(chosen ? QBrush(QColor(27, 92, 224, 40)) : QBrush(Qt::NoBrush));
         p.drawRoundedRect(QRectF(s.at.x() - r, s.at.y() - 3.5, 2 * r, 7), 3.5, 3.5);
     }
@@ -1291,8 +1724,8 @@ void Canvas::drawCarried(QPainter &p) {
 }
 
 void Canvas::drawRack(QPainter &p) {
-    p.fillRect(QRectF(0, 0, kRack, height()), QColor(0xe2, 0xdc, 0xcf));
-    p.setPen(QPen(QColor(0, 0, 0, 40), 1));
+    p.fillRect(QRectF(0, 0, kRack, height()), paint::slate);
+    p.setPen(QPen(QColor(255, 255, 255, 30), 1));
     p.drawLine(QPointF(kRack - 0.5, 0), QPointF(kRack - 0.5, height()));
     QFont f = font();
     f.setPixelSize(10);
@@ -1302,19 +1735,19 @@ void Canvas::drawRack(QPainter &p) {
         const Tile &t = tiles_[i];
         if (t.section != section) {
             section = t.section;
-            p.setPen(paint::faint);
+            p.setPen(QColor(255, 255, 255, 150));
             QFont caps = f;
             caps.setLetterSpacing(QFont::AbsoluteSpacing, 1.2);
             p.setFont(caps);
-            p.drawText(QPointF(8, t.rect.top() - 5), section.toUpper());
+            p.drawText(QPointF(8, t.rect.top() - 5.5), section.toUpper());
             p.setFont(f);
         }
         const bool hot = hover_.what == Hit::Tile && hover_.tile == i && grab_ == Grab::None;
         p.setPen(Qt::NoPen);
-        p.setBrush(hot ? QColor(255, 255, 255, 190) : QColor(255, 255, 255, 70));
+        p.setBrush(hot ? QColor(255, 255, 255, 90) : QColor(255, 255, 255, 34));
         p.drawRoundedRect(t.rect, 5, 5);
         p.save();
-        p.translate(t.rect.center().x(), t.rect.top() + 10);
+        p.translate(t.rect.center().x(), t.rect.top() + 8);
         if (t.foot) {
             p.scale(0.4, 0.4);
             drawFoot(p, QPointF(0, 16), false, false, footOf(Sculpture()));
@@ -1325,19 +1758,20 @@ void Canvas::drawRack(QPainter &p) {
             pl.h = form::height(t.proto);
             pl.flow.turns = 0.07;
             const double tall = form::seat(t.proto, pl.flow), wide = t.proto.kind == Kind::Yoke ? 110 : t.proto.kind == Kind::Cast ? 84 : 2 * pl.r + 6;
-            const double scale = std::min({0.62, 17 / tall, 52 / wide});
+            const double scale = std::min({0.62, 14 / tall, 52 / wide});
             p.scale(scale, scale);
             pl.at = QPointF(0, tall / 2);
             pl.armLeft = pl.armRight = 40;
             Look look;
             pl.flow.knock.on = true;
+            look.fine = true;
             look.own = 0.07;
             look.out = 0.07;
             pl.flow.turns = 0.07;
             drawPart(p, pl, QPointF(0, 0), look);
         }
         p.restore();
-        p.setPen(paint::ink);
+        p.setPen(paint::chalk);
         p.drawText(QRectF(t.rect.left(), t.rect.bottom() - 12.5, t.rect.width(), 12), Qt::AlignCenter, t.name);
     }
 }
@@ -1353,18 +1787,24 @@ void Canvas::paintEvent(QPaintEvent *) {
     drawing_ = false;
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), paint::wall);
+    passTime(now);
+    scene_.paint(p, {QRect(rack(), 0, width() - rack(), height()), double(height()), zoom_, pan_, p.device()->devicePixelRatio()}, ground(), shades());
 
     p.save();
     p.translate(pan_);
     p.scale(zoom_, zoom_);
-    drawBelts(p);                                   // under the sculptures, so a belt never covers a part
+    drawBelts(p, now);                              // under the sculptures, so a belt never covers a part
     drawEars(p, now);
     for (const Seen &e : std::as_const(seen_)) drawSculpture(p, e, now);
+    drawSounding(p, now);
+    drawRewriting(p);
     drawBeltInHand(p);
     drawEarInHand(p);
     if (grab_ == Grab::Carry) drawCarried(p);
+    drawBlocks(p);
     p.restore();
+    drawWords(p, now);
+    if (bare_) return;
     // The rack only changes when it is pointed at.
     const double dpr = p.device()->devicePixelRatio();
     const QString key = QStringLiteral("%1/%2/%3").arg(height()).arg(dpr).arg(hover_.what == Hit::Tile && grab_ == Grab::None ? hover_.tile : -1);

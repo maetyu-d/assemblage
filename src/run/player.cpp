@@ -1,4 +1,5 @@
 #include "run/player.h"
+#include <functional>
 #include <QAbstractEventDispatcher>
 #include <chrono>
 #include <thread>
@@ -7,16 +8,26 @@ namespace turnings {
 
 static constexpr qint64 kMs = 1000000;
 
-void notes(const Document &d, double from, double to, bool opening, const Registry &reg, std::vector<Note> *out, Ears *ears) {
+void notes(const Document &d, double from, double to, bool opening, const Registry &reg, std::vector<Note> *out, Ears *ears, std::vector<Asked> *asked) {
     const size_t first = out->size();
     std::vector<Calling> calling;
-    std::vector<Pluck> found;
-    const std::vector<Drive> before = drives(d, from), after = drives(d, to);
+    const std::vector<Drive> before = drives(d, from, ears), after = drives(d, to, ears);
+    std::vector<std::vector<Pluck>> all(d.sculptures.size());
+    for (size_t i = 0; i < all.size(); ++i) if (after[i].turning) plucks(d.sculptures[i].stack, before[i].flow, after[i].flow, opening, &all[i]);
+    // Whether what is beneath a totem sounds with it. A totem that hangs on more than its clock is asked, wherever it stands: the turning may come by belt.
+    const std::function<bool(const Pluck &)> below = [&](const Pluck &p) {
+        if (!p.flow.teller) return p.below;
+        const Part *under = d.part(p.flow.teller);
+        if (!under) return false;
+        const totem::CarvedPtr c = totem::carve(under->code);
+        for (const std::vector<Pluck> &some : all)
+            for (const Pluck &q : some)
+                if (q.drum == under->id && !totem::reckon(*c, worldOf(*under, q.flow, q.count, below(q)), totem::Ask::Notes).plays.empty()) return true;
+        return false;
+    };
     for (size_t i = 0; i < d.sculptures.size(); ++i) {
         const Sculpture &s = d.sculptures[i];
-        if (!after[i].turning) continue;
-        found.clear();
-        plucks(s.stack, before[i].flow, after[i].flow, opening, &found);
+        const std::vector<Pluck> &found = all[i];
         if (found.empty()) continue;
         const Standing st = stand(s, after[i].flow);
         for (const Pluck &p : found) {
@@ -24,10 +35,27 @@ void notes(const Document &d, double from, double to, bool opening, const Regist
             const Part *drum = nullptr;
             for (const Placed &pl : st.parts) if (pl.part->id == p.drum) { x += pl.at.x(); drum = pl.part; }
             if (!drum) continue;
+            if (drum->kind == Kind::Totem) {                    // a tick: it works out what to play, and each note is bent by what holds it up
+                const totem::CarvedPtr c = totem::carve(drum->code);
+                totem::Outcome o = totem::reckon(*c, worldOf(*drum, p.flow, p.count, c->below && below(p)), totem::Ask::Notes);
+                if (asked && !o.edits.empty()) asked->push_back({p.drum, from + p.when * (to - from), std::move(o.edits)});
+                int which = 0;
+                for (const totem::Sounding &s : o.plays) {
+                    if (!lucky(p.flow, s.sound, p.count, drum->a, ++which)) continue;
+                    Note n;
+                    n.event = voice(s, p.flow, x, reg);
+                    if (!n.event.instrument) continue;
+                    n.cue = {p.drum, s.node, p.peg, float(std::clamp(p.flow.reach, 0.0, 1.0)), 0, float(n.event.control(QStringLiteral("amp")))};
+                    n.when = p.when;
+                    calling.push_back({p.drum, from + p.when * (to - from), p.flow.bars});
+                    out->push_back(std::move(n));
+                }
+                continue;
+            }
             Note n;
             n.event = voice(*drum, p.peg, p.flow, x, reg);
             if (!n.event.instrument) continue;
-            n.cue = {p.drum, p.hole, p.peg, float(std::clamp(p.flow.reach, 0.0, 1.0)), 0};
+            n.cue = {p.drum, p.hole, p.peg, float(std::clamp(p.flow.reach, 0.0, 1.0)), 0, float(n.event.control(QStringLiteral("amp")))};
             n.when = p.when;
             calling.push_back({p.drum, from + p.when * (to - from), p.flow.bars});
             out->push_back(std::move(n));
@@ -44,6 +72,13 @@ void notes(const Document &d, double from, double to, bool opening, const Regist
     out->resize(kept);
 }
 
+bool perform(Rewriter &r, double from, double to, bool opening, const Registry &reg, std::vector<Note> *out, Ears *ears) {
+    std::vector<Asked> asked;
+    const bool landed = r.land(from, to, opening, ears);
+    notes(r.now(), from, to, opening, reg, out, ears, &asked);
+    return r.apply(asked, to, ears) || landed;
+}
+
 Player::Player(Registry reg, QObject *parent) : QThread(parent), registry_(std::move(reg)), backend_(std::make_unique<ScBackend>()) {
     doc_ = std::make_shared<Document>();
 }
@@ -53,8 +88,10 @@ Player::~Player() {
     wait();
 }
 
-void Player::show(std::shared_ptr<const Document> d) {
+void Player::show(std::shared_ptr<const Document> d, int version, bool afresh) {
     const QMutexLocker l(&lock_);
+    version_ = version;
+    if (afresh) freshAt_ = version;
     doc_ = std::move(d);
 }
 
@@ -75,6 +112,13 @@ QList<Cue> Player::takeCues() {
     return out;
 }
 
+QList<Turned> Player::takeTurned() {
+    const QMutexLocker l(&lock_);
+    QList<Turned> out;
+    out.swap(turned_);
+    return out;
+}
+
 // Work out everything that sounds between the horizon and a little way ahead of now, a millisecond at a time.
 void Player::advance(qint64 now) {
     const qint64 target = now + qint64(lookahead_) * kMs;
@@ -87,9 +131,12 @@ void Player::advance(qint64 now) {
         const qint64 t0 = horizon_, t1 = std::min(target, t0 + kMs);
         std::shared_ptr<const Document> doc;
         Floor f;
+        int version, fresh;
         {
             const QMutexLocker l(&lock_);
             doc = doc_;
+            version = version_;
+            fresh = freshAt_;
             if (doc->bpm != floor_.bpm) {          // a new tempo takes over from here, without a jump
                 floor_.fromTurns = turns(floor_, t0);
                 floor_.fromNs = t0;
@@ -98,7 +145,16 @@ void Player::advance(qint64 now) {
             f = floor_;
         }
         found.clear();
-        notes(*doc, turns(f, t0), turns(f, t1), opening_, registry_, &found, &ears_);
+        if (fresh > followed_) rewriter_.start();
+        followed_ = version;
+        rewriter_.follow(doc);
+        rewriter_.hold(hold_);
+        if (perform(rewriter_, turns(f, t0), turns(f, t1), opening_, registry_, &found, &ears_)) {
+            const auto became = std::make_shared<const Became>(rewriter_.became());
+            const QMutexLocker l(&lock_);
+            if (turned_.size() >= 4096) turned_.removeFirst();
+            turned_ << Turned{became, t1, version};
+        }
         opening_ = false;
         for (Note &n : found) {
             const qint64 onset = t0 + qint64(n.when * double(t1 - t0));
@@ -127,6 +183,7 @@ void Player::run() {
             const QMutexLocker l(&lock_);
             floor_.turning = false;
             cues_.clear();
+            turned_.clear();
         };
         if (panic_.exchange(false)) { backend_->panic(now); stop(); s = State::Stopping; }
         if ((req & kStop) && s == State::Running) { backend_->stop(now); stop(); s = State::Stopping; }
@@ -140,6 +197,7 @@ void Player::run() {
             horizon_ = now + lead;
             opening_ = true;
             ears_.clear();
+            rewriter_.start();
             const QMutexLocker l(&lock_);
             floor_ = Floor{true, horizon_, 0, doc_->bpm};
             s = State::Running;

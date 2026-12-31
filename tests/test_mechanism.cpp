@@ -1,5 +1,7 @@
 // The mechanism by itself: no window, no sound server.
+#include "core/blocks.h"
 #include "core/examples.h"
+#include "core/ported.h"
 #include "core/sound.h"
 #include "run/player.h"
 #include <QJsonDocument>
@@ -31,6 +33,29 @@ static bool near(const QList<double> &got, const QList<double> &want, double tol
 }
 static Stack numbered(Stack s) { Document d; d.renumber(s); return s; }
 static Part four() { return drum(QStringLiteral("pulse"), QStringLiteral("2000200020002000")); }
+
+// Every note of a document as it runs: when, what, and how.
+struct Sung { double at; QString sound; double freq, amp, pan; PlayEvent event; };
+static QList<Sung> sing(const Document &d, double turns, int per = 1024, Became *became = nullptr) {
+    Registry reg;
+    reg.loadDirectory(QStringLiteral(DEFS_DIR), nullptr, true);
+    QList<Sung> out;
+    std::vector<Note> found;
+    Ears ears;
+    Rewriter r;
+    r.follow(std::make_shared<const Document>(d));
+    for (int i = 0; i < turns * per; ++i) {
+        found.clear();
+        perform(r, i / double(per), (i + 1) / double(per), i == 0, reg, &found, &ears);
+        if (became) *became = r.became();
+        for (const Note &n : found) if (const double at = (i + n.when) / per; at < turns - 1e-9) out << Sung{at, n.event.instrument->key, n.event.control(QStringLiteral("freq")), n.event.control(QStringLiteral("amp")), n.event.control(QStringLiteral("pan")), n.event};
+    }
+    return out;
+}
+static QList<double> when(const QList<Sung> &all, const char *sound = nullptr) { QList<double> out; for (const Sung &s : all) if (!sound || s.sound == QLatin1String(sound)) out << s.at; return out; }
+static QList<double> freqs(const QList<Sung> &all, const char *sound = nullptr) { QList<double> out; for (const Sung &s : all) if (!sound || s.sound == QLatin1String(sound)) out << s.freq; return out; }
+static Document on(Stack s) { Document d; add(d, 0, std::move(s)); return d; }
+static Part pulse4() { return carved(QStringLiteral("(when (zmod clock 4) (play sine :freq 220 :amp 0.1))")); }
 
 class TestMechanism : public QObject {
     Q_OBJECT
@@ -1136,10 +1161,622 @@ private Q_SLOTS:
             QCOMPARE(back->count(), d.count());
         }
         QString why;
-        QVERIFY(!fromJson("{\"schema\":5}", &why));
+        QVERIFY(!fromJson("{\"schema\":6}", &why));
         QVERIFY(!fromJson("{\"schema\":1,\"sculptures\":[{\"stack\":[{\"kind\":\"wheel\"}]}]}", &why));
         QVERIFY(why.contains(QStringLiteral("wheel")));
         QVERIFY(!fromJson("not json", &why));
+    }
+    // Totems.
+    void aTotemIsReadAndChecked() {
+        using namespace totem;
+        const CarvedPtr c = carve(QStringLiteral("(when (zmod clock 4) (play sine :freq 220 :amp 0.1))"));
+        QVERIFY2(c->ok(), qPrintable(c->error));
+        QCOMPARE(c->sounds, QStringList{QStringLiteral("sine")});
+        QVERIFY(c->alone && !c->bends && !c->listens && c->wants.isEmpty());
+        QCOMPARE(carve(c->code).get(), c.get());                                    // kept, not carved twice
+        // What Totems writes is wrapped in a run, which comes off here. Comments and lines are nothing.
+        const CarvedPtr run = carve(QStringLiteral("(run\n  ; the pulse\n  (when (zmod clock 4) (play sine)))"));
+        QVERIFY(run->ok());
+        QCOMPARE(run->nodes[0].kids.size(), size_t(1));
+        // What is wrong is said, with where.
+        const auto wrong = [](const char *code, const char *says, int at = -1) {
+            const CarvedPtr c = carve(QString::fromLatin1(code));
+            if (c->ok() || !c->error.contains(QLatin1String(says)) || (at >= 0 && c->errorAt != at)) { qWarning() << code << "gave" << c->error << c->errorAt; return false; }
+            return true;
+        };
+        QVERIFY(wrong("(when (zmod clock 4) (play sine)", "missing"));
+        QVERIFY(wrong("(wen true)", "not a word", 1));
+        QVERIFY(wrong("(let ((x 3)) (rotate x 1))", "not a list written out"));
+        QVERIFY(wrong("(let ((x (map (lambda (a) a) (list 1 2)))) (rotate x 1))", "not a list written out"));
+        QVERIFY(wrong("(let ((x (list 1))) (swap x x))", "not a number written out"));
+        QVERIFY(wrong("(rotate (list 1 2) 1)", "has to have a name"));
+        QVERIFY(wrong("(call (lambda (x) (rotate x 1)) (list 1 2))", "input of a function"));
+        QVERIFY(wrong("(let ((x (list 1 2)) (y (if true (do (rotate x 1) 1) 2))) (play kick))", ""));
+        QVERIFY(wrong("(wake 0)", "from 1"));
+        QVERIFY(wrong("(park (list 1))", "belongs here"));
+        QVERIFY(wrong("(of 1)", "of can only say"));
+        QVERIFY(wrong("(when (below (target a)) (play sine))", "Too much"));
+        // What Totems names as heard is, here, the first, second and so on of what the ring is dragged to.
+        const CarvedPtr named = carve(QStringLiteral("(when (or (heard (target ab-1)) (> (since (target cd-2)) 4) (heard (target ab-1))) (play sine))"));
+        QVERIFY(!named->ok());                                                      // or takes two
+        const CarvedPtr named2 = carve(QStringLiteral("(when (or (heard (target ab-1)) (or (> (since (target cd-2)) 4) (heard (target ab-1)))) (play sine))"));
+        QVERIFY2(named2->ok(), qPrintable(named2->error));
+        QCOMPARE(named2->ears, 2);
+        QVERIFY(wrong("(+ 1 (play sine))", "calculation"));
+        QVERIFY(wrong("(when 3 (play sine))", "test"));
+        QVERIFY(wrong("(play sine :freq)", "needs a value"));
+        QVERIFY(wrong("(play sine :freq 1 :freq 2)", "twice"));
+        QVERIFY(wrong("(zmod clock 0)", "above 0"));
+        QVERIFY(wrong("(when true (share ((a 1))))", "top"));
+        QVERIFY(wrong("(let ((clock 1)) clock)", "word of the language"));
+        QVERIFY(wrong("(lift)", "needs"));
+        QVERIFY(wrong("(+ 1 (lift 2))", "calculation"));
+        QVERIFY(wrong("(play sine :freq ?)", "empty place"));
+        // What it does to others, and needs from them.
+        const CarvedPtr b = carve(QStringLiteral("(share ((root 7) (kind (list 1 2)))) (lift root) (when (heard 2) (play kick)) (play sine :freq (* base 2))"));
+        QVERIFY2(b->ok(), qPrintable(b->error));
+        QCOMPARE(b->shares, (QStringList{QStringLiteral("root"), QStringLiteral("kind")}));
+        QCOMPARE(b->wants, QStringList{QStringLiteral("base")});
+        QVERIFY(b->bends && b->listens && !b->alone);
+        QCOMPARE(b->ears, 2);
+        // The language itself, worked out for one tick.
+        const auto plays = [](const char *code, qint64 tick, int seed = 1) {
+            World w;
+            w.tick = tick;
+            w.seed = seed;
+            const Outcome o = reckon(*carve(QString::fromLatin1(code)), w, Ask::Notes);
+            QList<double> out;
+            if (!o.ok) { qWarning() << code << o.error; out << -1; }
+            for (const Sounding &s : o.plays) out << (s.controls.empty() ? 0 : s.controls[0].second);
+            return out;
+        };
+        QCOMPARE(plays("(when (zmod clock 4) (play sine :freq 220))", 8), QList<double>{220});
+        QCOMPARE(plays("(when (zmod clock 4) (play sine :freq 220))", 9), QList<double>{});
+        QCOMPARE(plays("(play sine :freq (cycle (list 110 165 220)))", 4), QList<double>{165});
+        QCOMPARE(plays("(play sine :freq (at (list 110 165 220) -1))", 0), QList<double>{220});
+        QCOMPARE(plays("(let ((f (lambda (x) (* x 2)))) (play sine :freq (call f 50)) (play sine :freq (+ 1 (len (map f (list 1 2 3))))))", 0), (QList<double>{100, 4}));
+        QCOMPARE(plays("(if (> (mod clock 8) 3) (play sine :freq 1) (play sine :freq 2))", 5), QList<double>{1});
+        QCOMPARE(plays("(play sine :freq (pow 2 (/ 12 12)))", 0), QList<double>{2});
+        QCOMPARE(plays("(play sine :freq (/ 1 0))", 0), QList<double>{-1});                          // and nothing is played
+        QCOMPARE(plays("(play sine :freq (rand 0 1))", 3), plays("(play sine :freq (rand 0 1))", 3));  // chance is the same every time
+        QVERIFY(plays("(play sine :freq (rand 0 1))", 3) != plays("(play sine :freq (rand 0 1))", 4));
+        QVERIFY(plays("(play sine :freq (rand 0 1))", 3) != plays("(play sine :freq (rand 0 1))", 3, 2));
+        const QList<double> two = plays("(play sine :freq (rand 5 6)) (play sine :freq (rand 5 6))", 1);
+        QVERIFY(two[0] != two[1] && two[0] >= 5 && two[0] < 6);
+        // The face has a box for everything written, and a list of numbers is ridges that stand out by their size.
+        const CarvedPtr f = carve(QStringLiteral("(when (zmod clock 4) (play sine :freq (cycle (list 110 165 220))))"));
+        int ridges = 0, cells = 0;
+        double widest = 0;
+        for (const Box &x : f->boxes) { ridges += x.style == Box::Ridge; cells += x.cells; if (x.style == Box::Ridge) widest = std::max(widest, x.rect.width()); QVERIFY(x.rect.height() > 0 && x.rect.bottom() <= f->height); }
+        QCOMPARE(ridges, 3);
+        QCOMPARE(cells, 4 + 3);
+        QVERIFY(widest > f->width && f->overhang > 10);
+        QVERIFY(f->height > 60 && f->width >= 64);
+        QCOMPARE(carve(pretty(f->code))->nodes.size(), f->nodes.size());
+        QCOMPARE(withNumber(*f, f->nodes[f->nodes[f->nodes[0].kids[0]].kids[0]].kids[1], 3), QStringLiteral("(when (zmod clock 3) (play sine :freq (cycle (list 110 165 220))))"));
+    }
+    void aTotemsClockIsWhatHoldsItUp() {
+        // Sixteen ticks to the turn, so every fourth is a beat. However finely the moments are cut, a tick is once.
+        for (int per : {64, 1000, 1024, 5000}) QVERIFY(near(when(sing(on({pulse4()}), 2, per)), {0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75}));
+        QVERIFY(near(when(sing(on({carved(QStringLiteral("(when (zmod clock 4) (play sine))"), 8)}), 1)), {0, 0.5}));        // eight to the turn
+        // A gear under it turns its clock faster. Nothing was written again.
+        QVERIFY(near(when(sing(on({gear(GearKind::Ratio, 3, 2), pulse4()}), 1)), {0, 1 / 6.0, 2 / 6.0, 0.5, 4 / 6.0, 5 / 6.0}));
+        QVERIFY(near(when(sing(on({gear(GearKind::Turn, 1, 8), pulse4()}), 1)), {0.125, 0.375, 0.625, 0.875}));
+        QVERIFY(near(when(sing(on({gear(GearKind::Swing, 75, 4), carved(QStringLiteral("(when (zmod clock 2) (play sine))"))}), 0.5)), {0, 0.1875, 0.25, 0.4375}));
+        // Backwards, the clock counts down, and the tune is read the other way.
+        const Part tune = carved(QStringLiteral("(when (zmod clock 4) (play sine :freq (at (list 100 200 300 400) (/ clock 4))))"));
+        QVERIFY(near(freqs(sing(on({tune}), 1)), {100, 200, 300, 400}));
+        QVERIFY(near(freqs(sing(on({gear(GearKind::Back), tune}), 1)), {100, 400, 300, 200}));
+        // A clutch stops the clock, and it goes on from where it was.
+        QVERIFY(near(freqs(sing(on({clutch({1, 0}, 1, 2), tune}), 3)), {100, 200, 300, 400, 100, 200, 300, 400}));
+        QVERIFY(near(when(sing(on({clutch({1, 0}, 1, 2), tune}), 3)), {0, 0.25, 0.5, 0.75, 1, 2.25, 2.5, 2.75}, 1e-3));
+        // On a striker, each knock of the drum below is a tick.
+        const Document struck = on({drum(QStringLiteral("kick"), QStringLiteral("20020020")), gear(GearKind::Strike, 16), carved(QStringLiteral("(play sine :freq (cycle (list 100 200 300)))"))});
+        QVERIFY(near(when(sing(struck, 1), "sine"), {0, 0.375, 0.75}));
+        QVERIFY(near(freqs(sing(struck, 2), "sine"), {100, 200, 300, 100, 200, 300}));
+        // A once gear lets it come in late, and a landing gives it the foot's time again.
+        QVERIFY(near(when(sing(on({gear(GearKind::Once, 1, 1), pulse4()}), 3)), {1, 1.25, 1.5, 1.75}));
+        QVERIFY(near(when(sing(on({gear(GearKind::Ratio, 2, 1), pulse4(), makeLanding(), pulse4()}), 0.5)), {0, 0, 0.125, 0.25, 0.25, 0.375}));
+        // A belt brings another sculpture's time to it.
+        Document d;
+        const PartId lead = add(d, 0, {gear(GearKind::Ratio, 2, 1)}), led = add(d, 200, {pulse4()});
+        QVERIFY(d.belt(d.sculpture(lead)->stack[0].id, led));
+        QVERIFY(near(when(sing(d, 0.5)), {0, 0.125, 0.25, 0.375}));
+    }
+    void whatHoldsATotemUpBendsItsNotes() {
+        // The same cams that move a drum move what a totem plays.
+        const auto one = [](Stack s) { const QList<Sung> all = sing(on(std::move(s)), 0.2); return all.value(0); };
+        QCOMPARE(one({pulse4()}).freq, 220.0);
+        QCOMPARE(one({pulse4()}).amp, 0.1);                                                     // as written, as in Totems
+        QVERIFY(std::fabs(one({cam(CamKind::Lift, {12}), pulse4()}).freq - 440) < 1e-9);
+        QVERIFY(std::fabs(one({cam(CamKind::Lift, {7}), cam(CamKind::Lift, {5}), pulse4()}).freq - 440) < 1e-9);
+        QVERIFY(std::fabs(one({cam(CamKind::Reach, {2}), pulse4()}).amp - 0.05) < 1e-12);
+        QVERIFY(std::fabs(one({cam(CamKind::Lean, {-8}), pulse4()}).pan + 1) < 1e-12);
+        QVERIFY(std::fabs(one({tone(QStringLiteral("level"), {-8}), pulse4()}).amp) < 1e-12);
+        const Part acid = carved(QStringLiteral("(when (zmod clock 4) (play acid :cutoff 400 :res 0.5 :dur 0.2))"));
+        QVERIFY(one({cam(CamKind::Shine, {8}), acid}).event.control(QStringLiteral("cutoff")) > 2000);
+        QVERIFY(one({tone(QStringLiteral("res"), {8}), acid}).event.control(QStringLiteral("res")) > 0.99);
+        QVERIFY(one({tone(QStringLiteral("dur"), {8}), acid}).event.control(QStringLiteral("dur")) > 5);
+        QCOMPARE(one({cam(CamKind::Glide, {-7}), acid}).event.control(QStringLiteral("glide")), -7.0);
+        // What is out of the instrument's range is held at its end, and a control it has not is left out.
+        QCOMPARE(one({carved(QStringLiteral("(play sine :freq 99999 :width 0.3)"))}).freq, 18000.0);
+        // Out of reach is silent, and so is a storey the climb has shut.
+        QVERIFY(sing(on({cam(CamKind::Reach, {0}), pulse4()}), 1).isEmpty());
+        QCOMPARE(sing(on({climb({1}, 1, 1), pulse4(), makeLanding(), pulse4()}), 1).size(), 4);
+        // Chance cams throw for each note, and a gate lets a totem through or not, just as it does a drum.
+        QVERIFY(sing(on({cam(CamKind::Chance, {0}), pulse4()}), 1).isEmpty());
+        const int some = int(sing(on({cam(CamKind::Chance, {4}), carved(QStringLiteral("(play hat)"))}), 8).size());
+        QVERIFY(some > 40 && some < 88);
+        QCOMPARE(sing(on({cam(CamKind::Chance, {4}), carved(QStringLiteral("(play hat)"))}), 8).size(), some);
+        Document d;
+        const PartId kick = add(d, 0, {drum(QStringLiteral("kick"), QStringLiteral("2000"))}), top = add(d, 100, {gate(true, 0, 1), carved(QStringLiteral("(when (zmod clock 4) (play hat))"))});
+        QVERIFY(d.hear(d.sculpture(top)->stack[0].id, d.sculpture(kick)->stack[0].id));
+        QVERIFY(near(when(sing(d, 1), "hat"), {0.25, 0.5, 0.75}));
+        // Where the sculpture stands is where it sounds, and the code's own pan is from there.
+        Document far;
+        add(far, 450, {carved(QStringLiteral("(play sine :pan -0.25)"))});
+        QVERIFY(std::fabs(sing(far, 0.05)[0].pan - 0.25) < 1e-9);
+    }
+    void aTotemBendsWhatItHoldsUp() {
+        // lift, reach, shine and lean are what a cam does, worked out by code. A drum stood on the totem follows.
+        const Part bell = drum(QStringLiteral("sine"), QStringLiteral("2222"));
+        const double home = sing(on({bell}), 0.1)[0].freq;
+        const QList<Sung> lifted = sing(on({carved(QStringLiteral("(lift (cycle (list 0 12 7 -12)))"), 4), bell}), 1);
+        QVERIFY(near(freqs(lifted), {home, home * 2, home * std::pow(2, 7 / 12.0), home / 2}, 1e-6));
+        // It adds to what is below it, like any lift, and another totem above is moved as well.
+        QVERIFY(std::fabs(sing(on({cam(CamKind::Lift, {12}), carved(QStringLiteral("(lift 12)")), pulse4()}), 0.1)[0].freq - 880) < 1e-6);
+        const QList<Sung> quiet = sing(on({carved(QStringLiteral("(reach (if (zmod clock 8) 1 0.5))")), bell}), 1);
+        QVERIFY(std::fabs(quiet[1].amp / quiet[0].amp - 0.5) < 1e-9 && std::fabs(quiet[2].amp / quiet[0].amp - 1) < 1e-9);
+        QVERIFY(near(when(sing(on({carved(QStringLiteral("(when (> (mod clock 16) 7) (reach 0))")), bell}), 2)), {0, 0.25, 1, 1.25}));
+        QVERIFY(std::fabs(sing(on({carved(QStringLiteral("(lean -0.5)")), bell}), 0.1)[0].pan + 0.5) < 1e-9);
+        const Part acid = drum(QStringLiteral("acid"), QStringLiteral("2"));
+        QVERIFY(sing(on({carved(QStringLiteral("(shine 1)")), acid}), 0.1)[0].event.control(QStringLiteral("cutoff")) > sing(on({carved(QStringLiteral("(shine 0)")), acid}), 0.1)[0].event.control(QStringLiteral("cutoff")) * 20);
+        // What is under the totem is not touched, nor what is out on an arm below it. A landing above starts afresh.
+        const QList<Sung> split = sing(on({bell, carved(QStringLiteral("(lift 12)")), bell, makeLanding(), bell}), 0.1);
+        QVERIFY(near(freqs(split), {home, home * 2, home}, 1e-6));
+        // It can play and hand on at once, and is not moved by what it hands on.
+        const QList<Sung> both = sing(on({carved(QStringLiteral("(lift 12) (when (zmod clock 16) (play sine :freq 100))")), bell}), 0.1);
+        QVERIFY(near(freqs(both), {100, home * 2}, 1e-6));
+        // Names go up the stack: a totem below shares, and those it holds up use them.
+        const Part conductor = carved(QStringLiteral("(share ((root (at (list 100 150) (/ (- clock (mod clock 8)) 8))) (scale (list 1 2))))"));
+        const Part player = carved(QStringLiteral("(when (zmod clock 4) (play sine :freq (* root (at scale (/ clock 4)))))"));
+        QVERIFY(near(freqs(sing(on({conductor, player}), 1)), {100, 200, 150, 300}));
+        QVERIFY(near(freqs(sing(on({conductor, gear(GearKind::Ratio, 2, 1), player}), 0.5)), {100, 200, 100, 200}));       // each by its own clock
+        QVERIFY(sing(on({player, conductor}), 1).isEmpty());                                                                 // only up
+        QVERIFY(sing(on({conductor, makeLanding(), player}), 1).isEmpty());                                                  // and not past a landing
+        QCOMPARE(sing(on({conductor, yoke({player}, {player})}), 1).size(), 8);                                              // but out along arms
+        Document d;
+        const PartId lead = add(d, 0, {conductor}), led = add(d, 100, {player});
+        QVERIFY(d.belt(d.sculpture(lead)->stack[0].id, led));
+        QVERIFY(near(freqs(sing(d, 1)), {100, 200, 150, 300}));                                                             // and along a belt
+        // The nearest of two with the same name is the one that is meant.
+        QVERIFY(near(freqs(sing(on({carved(QStringLiteral("(share ((n 1)))")), carved(QStringLiteral("(share ((n 2)))")), carved(QStringLiteral("(when (zmod clock 16) (play sine :freq (* 100 n)))"))}), 1)), {200}));
+    }
+    void totemsAndDrumsHearEachOther() {
+        // A totem hears a drum, in the tick before, as it would another totem in Totems.
+        Document d;
+        const PartId kick = add(d, 0, {drum(QStringLiteral("kick"), QStringLiteral("2020000000000000"))});
+        const PartId echo = add(d, 100, {carved(QStringLiteral("(when (heard) (play clap))"))});
+        const PartId k = d.sculpture(kick)->stack[0].id, e = d.sculpture(echo)->stack[0].id;
+        QVERIFY(d.hear(e, k));
+        QVERIFY(!d.hear(e, e) && !d.hear(k, e));
+        for (int per : {64, 1000, 1024}) QVERIFY(near(when(sing(d, 1, per), "clap"), {1 / 16.0, 3 / 16.0}));
+        d.part(e)->code = QStringLiteral("(when (= (since) 3) (play clap))");
+        QVERIFY(near(when(sing(d, 1), "clap"), {5 / 16.0}));                                                                // three after the last of them
+        d.part(e)->code = QStringLiteral("(when (and (zmod clock 4) (> (since 1) 100)) (play clap))");                     // never yet
+        QVERIFY(near(when(sing(d, 1), "clap"), {0}));
+        // And a gate hears a totem, and one totem another, both ways round.
+        Document two;
+        const PartId a = add(two, 0, {carved(QStringLiteral("(when (or (= clock 0) (= (since) 2)) (play sine))"))}), b = add(two, 100, {carved(QStringLiteral("(when (= (since) 2) (play clap))"))});
+        QVERIFY(two.hear(two.sculpture(a)->stack[0].id, two.sculpture(b)->stack[0].id) && two.hear(two.sculpture(b)->stack[0].id, two.sculpture(a)->stack[0].id));
+        QVERIFY(near(when(sing(two, 0.5), "sine"), {0, 4 / 16.0}));
+        QVERIFY(near(when(sing(two, 0.5), "clap"), {2 / 16.0, 6 / 16.0}));
+        Document gated;
+        const PartId t = add(gated, 0, {carved(QStringLiteral("(when (zmod clock 8) (play sine))"))}), g = add(gated, 100, {gate(false, 0, 1), drum(QStringLiteral("hat"), QStringLiteral("22222222"))});
+        QVERIFY(gated.hear(gated.sculpture(g)->stack[0].id, gated.sculpture(t)->stack[0].id));
+        QVERIFY(near(when(sing(gated, 1), "hat"), {0, 0.5}));
+        // Taking away what is heard takes the ear away too, and a copy of both hears its own.
+        QCOMPARE(gated.earsOn(gated.sculpture(t)->stack[0].id).size(), 1);
+        Stack lifted;
+        QVERIFY(gated.take(gated.sculpture(t)->stack[0].id, false, &lifted));
+        gated.sweep();
+        QVERIFY(gated.sculptures.back().stack[0].hears.isEmpty());
+        // below: the drum, or the totem, right beneath it sounds at this very moment.
+        QVERIFY(near(when(sing(on({drum(QStringLiteral("kick"), QStringLiteral("2002000000000000")), carved(QStringLiteral("(when (below) (play hat))"))}), 1), "hat"), {0, 3 / 16.0}));
+        QVERIFY(near(when(sing(on({pulse4(), carved(QStringLiteral("(when (below) (play hat))"))}), 0.5), "hat"), {0, 0.25}));
+        QVERIFY(sing(on({carved(QStringLiteral("(when (below) (play hat))"))}), 1).isEmpty());
+        // So does one whose notes hang on a name it is given, on what it hears or on what is below it. A drum further down is not mistaken for it.
+        const Part names = carved(QStringLiteral("(share ((hit 3)))"), 4), uses = carved(QStringLiteral("(when (= (mod clock 4) hit) (play kick))"), 4), over = carved(QStringLiteral("(when (below) (play hat))"), 4);
+        QVERIFY(near(when(sing(on({pulse4(), names, uses, over}), 2), "hat"), {0.75, 1.75}));
+        QVERIFY(near(when(sing(on({pulse4(), names, uses, over, carved(QStringLiteral("(when (below) (play clap))"), 4)}), 2), "clap"), {0.75, 1.75}));
+        QVERIFY(sing(on({pulse4(), names, carved(QStringLiteral("(when (= hit 0) (play kick))"), 4), over}), 2).size() == 8);       // only the four pegs a turn of the drum
+        Part sleeper = uses;
+        sleeper.asleep = true;
+        QVERIFY(when(sing(on({pulse4(), names, sleeper, over}), 2), "hat").isEmpty());
+        QVERIFY(when(sing(on({names, uses, makeLanding(), over}), 2), "hat").isEmpty());
+        // And along a belt, from a sculpture that comes later in the piece.
+        Document belted;
+        const PartId top = add(belted, 0, {over}), base = add(belted, 300, {names, uses});
+        QVERIFY(belted.belt(belted.sculpture(base)->stack[1].id, top));
+        QVERIFY(near(when(sing(belted, 2), "hat"), {0.75, 1.75}));
+    }
+    void aTotemKnocksAStriker() {
+        // What a totem plays knocks a striker above it, as a drum's pegs do: code says when, and a cam says which note.
+        const Part rhythm = carved(QStringLiteral("(when (< (mod (* clock 3) 8) 3) (play kick))"), 8);                      // three in eight, spread out
+        const Document d = on({rhythm, gear(GearKind::Strike, 4), cam(CamKind::Lift, {0, 12, 7, 5}), drum(QStringLiteral("sine"), QStringLiteral("2222"))});
+        const QList<Sung> all = sing(d, 2);
+        QVERIFY(near(when(all, "kick"), {0, 0.375, 0.75, 1, 1.375, 1.75}));
+        QVERIFY(near(when(all, "sine"), when(all, "kick")));
+        const double home = freqs(all, "sine")[0];
+        QVERIFY(near(freqs(all, "sine"), {home, home * 2, home * std::pow(2, 7 / 12.0), home * std::pow(2, 5 / 12.0), home, home * 2}, 1e-6));
+        // Its notes are counted from how far it has turned, so the same moment is found again from nothing.
+        const Sculpture &s = d.sculptures[0];
+        Flow f;
+        f.turns = f.now = 1.5;
+        Flow at = f;
+        for (int i = 0; i < 2; ++i) at = through(s.stack[size_t(i)], at);
+        QCOMPARE(at.turns, 4 / 4.0);                                                                                        // five knocks so far: on the fifth notch
+        f.turns = f.now = 0.74;
+        at = f;
+        for (int i = 0; i < 2; ++i) at = through(s.stack[size_t(i)], at);
+        QCOMPARE(at.turns, 1 / 4.0);
+        // One that listens, or uses a name from below, cannot be counted, and lets the drum under it knock instead.
+        const Document through2 = on({drum(QStringLiteral("kick"), QStringLiteral("2000")), carved(QStringLiteral("(when (below) (play hat))")), gear(GearKind::Strike, 4), drum(QStringLiteral("sine"), QStringLiteral("2222"))});
+        QVERIFY(near(when(sing(through2, 2), "sine"), {0, 1}));
+    }
+    void aTotemRewritesItself() {
+        // As Totems has it: what is asked for on one tick is there on the next, whichever order it is written in.
+        const QString play = QStringLiteral("(play sine :freq (at steps 0))"), turn = QStringLiteral("(rotate steps 1)"), let = QStringLiteral("(let ((steps (list 100 200 300))) %1 %2)");
+        for (const QString &code : {let.arg(play, turn), let.arg(turn, play)})
+            for (int per : {100, 1000, 1024, 5000}) QVERIFY(near(freqs(sing(on({carved(code, 4)}), 1, per)), {100, 200, 300, 100}));
+        QVERIFY(near(freqs(sing(on({carved(QStringLiteral("(let ((steps (list 100 200 300))) (play sine :freq (at steps 0)) (rotate (target steps) -1))"), 4)}), 1)), {100, 300, 200, 100}));
+        // Two numbers change places. The code is as it was written but for them.
+        Became b;
+        const QString swap = QStringLiteral("(let ((low 110) ; the root\n      (high 440.5))\n  (play sine :freq low)\n  (when (= clock 1) (swap low high)))");
+        QVERIFY(near(freqs(sing(on({carved(swap, 4)}), 1, 1024, &b)), {110, 110, 440.5, 440.5}));
+        QCOMPARE(b.parts.size(), 1);
+        QCOMPARE(b.parts.begin()->now.code, QString(swap).replace(QStringLiteral("440.5"), QStringLiteral("x")).replace(QStringLiteral("110"), QStringLiteral("440.5")).replace(u'x', QStringLiteral("110")));
+        // Two lists in one totem.
+        const QString trade = QStringLiteral("(let ((a (list 100 200)) (b (list 300))) (play sine :freq (cycle a)) (when (zmod (+ clock 1) 2) (trade a b)))");
+        QVERIFY(near(freqs(sing(on({carved(trade, 4)}), 1.5)), {100, 200, 300, 300, 100, 200}));
+        // Its clock is what holds it up, so a gear under it makes it change faster, and a clutch makes it wait.
+        const QString step = let.arg(play, turn);
+        QVERIFY(near(freqs(sing(on({gear(GearKind::Ratio, 2, 1), carved(step, 4)}), 1)), {100, 200, 300, 100, 200, 300, 100, 200}));
+        QVERIFY(near(freqs(sing(on({clutch({1, 0}), carved(step, 4)}), 2)), {100, 200, 300, 100, 200}));
+        // A list that names something outside itself cannot leave its place, and nothing that would not fit is done.
+        const Document no = on({carved(QStringLiteral("(let ((r 2)) (let ((a (list r 1)) (b (list 5))) (play sine :freq (* 100 (at a 0))) (trade a b)))"), 4)});
+        QVERIFY(near(freqs(sing(no, 1, 1024, &b)), {200, 200, 200, 200}));
+        QVERIFY(b.skipped.value(no.sculptures[0].stack[0].id).contains(QStringLiteral("cannot leave its place")));
+        QVERIFY(b.parts.isEmpty());
+    }
+    void totemsRewriteOthers() {
+        // Up the stack: a name that is shared by the one below is rewritten there, for all who use it.
+        const QString shares = QStringLiteral("(share ((steps (list 100 200 300))))"), uses = QStringLiteral("(play sine :freq (at steps 0))");
+        QVERIFY(near(freqs(sing(on({carved(shares), carved(uses, 4), carved(QStringLiteral("(rotate steps 1)"), 4)}), 1)), {100, 200, 300, 100}));
+        // Through the ring: a list in another totem, a cam's steps and a drum's pegs.
+        Document d;
+        const Part tune = carved(QStringLiteral("(let ((line (list 100 200))) (play sine :freq (cycle line)))"), 4);
+        const PartId a = add(d, 0, {tune, cam(CamKind::Lift, {0, 12}), drum(QStringLiteral("hat"), QStringLiteral("2020"))});
+        const PartId c = add(d, 200, {carved(QStringLiteral("(let ((mine (list 7 5))) (when (= clock 1) (trade (of 1 line) mine) (rotate (of 3) 1)) (when (= clock 3) (trade mine (of 2))))"), 4)});
+        Stack &s = d.sculpture(a)->stack;
+        const PartId line = s[0].id, lift = s[1].id, hat = s[2].id, chief = d.sculpture(c)->stack[0].id;
+        for (PartId id : {line, lift, hat}) QVERIFY(d.hear(chief, id));
+        Became b;
+        const QList<Sung> all = sing(d, 2, 1024, &b);
+        QVERIFY(near(freqs(all, "sine").mid(0, 4), {100, 200, 20, 20}));                                                  // 7 and 5 are too low to be heard as such: the instrument's least
+        QVERIFY(near(when(all, "hat"), {0, 0.75, 1.25, 1.75}));
+        QVERIFY(b.skipped.value(chief).contains(QStringLiteral("whole numbers from")));                                      // 100 and 200 are no steps of a cam
+        QCOMPARE(become(d, b).part(lift)->steps, QList<int>({0, 12}));
+        // Neither the piece as it was made nor the next run knows anything of it.
+        QCOMPARE(d.part(line)->code, tune.code);
+        QVERIFY(near(freqs(sing(d, 0.5), "sine"), {100, 200}));
+        // A list on a cam, and the cam's in the totem.
+        Document e = on({cam(CamKind::Lift, {0, 12}), drum(QStringLiteral("sine"), QStringLiteral("2222")), carved(QStringLiteral("(let ((mine (list 0 7 12 7))) (when (= clock 0) (trade mine (of 1))))"), 1)});
+        Stack &t = e.sculptures[0].stack;
+        QVERIFY(e.hear(t[2].id, t[0].id));
+        sing(e, 0.5, 1024, &b);
+        QCOMPARE(become(e, b).part(t[0].id)->steps, QList<int>({0, 7, 12, 7}));
+        QVERIFY(become(e, b).part(t[2].id)->code.contains(QStringLiteral("(list 0 12)")));
+        // A gate cannot have hold of a cam, and nothing has hold of itself.
+        Document g = on({makeGate(), cam(CamKind::Lift, {0})});
+        QVERIFY(!g.hear(g.sculptures[0].stack[0].id, g.sculptures[0].stack[1].id));
+        QVERIFY(!e.hear(t[2].id, t[2].id));
+    }
+    void aHandoverLandsOnItsTick() {
+        Document d;
+        const PartId a = add(d, 0, {carved(QStringLiteral("(let ((line (list 100))) (play sine :freq (cycle line)))"), 8)});
+        const PartId b = add(d, 200, {carved(QStringLiteral("(let ((line (list 300))) (when (= clock 2) (handover line (of 1 line) 4)))"), 8)});
+        QVERIFY(d.hear(d.sculpture(b)->stack[0].id, d.sculpture(a)->stack[0].id));
+        for (int per : {100, 1000, 1024, 5000}) QVERIFY(near(freqs(sing(d, 1, per)), {100, 100, 100, 100, 100, 100, 300, 300}));      // called on tick 2, there on tick 6
+        Became b2;
+        sing(d, 0.5, 1024, &b2);
+        QCOMPARE(b2.coming.size(), size_t(1));
+        QCOMPARE(b2.coming[0].total, 4);
+        QCOMPARE(b2.coming[0].left, 2);
+        // It is the clock of the one that calls it that counts.
+        d.sculpture(b)->stack.insert(d.sculpture(b)->stack.begin(), gear(GearKind::Ratio, 1, 2));
+        QVERIFY(near(freqs(sing(d, 2)), {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 300, 300, 300, 300}));
+        // One that is on its way is not called again, and one whose caller goes to sleep is called off.
+        Document e = on({carved(QStringLiteral("(let ((x (list 100)) (y (list 300))) (play sine :freq (cycle x)) (handover x y 3))"), 8)});
+        QVERIFY(near(freqs(sing(e, 1)), {100, 100, 100, 300, 300, 300, 100, 100}));
+        e = on({carved(QStringLiteral("(let ((x (list 100)) (y (list 300))) (play sine :freq (cycle x)) (handover x y 3) (when (= clock 1) (park self)))"), 8)});
+        sing(e, 1, 1024, &b2);
+        QVERIFY(b2.coming.empty());
+    }
+    void totemsWakeAndPark() {
+        // A drum and a totem, asleep and awake, by what another totem says.
+        Document d;
+        Part hat = drum(QStringLiteral("hat"), QStringLiteral("2222"));
+        hat.asleep = true;
+        const PartId a = add(d, 0, {hat, pulse4()});
+        const PartId c = add(d, 200, {carved(QStringLiteral("(when (= clock 1) (wake 1) (park 2)) (when (= clock 5) (wake) (park 1))"), 4)});
+        const Stack &s = d.sculpture(a)->stack;
+        const PartId chief = d.sculpture(c)->stack[0].id;
+        QVERIFY(near(when(sing(d, 1)), {0, 0.25, 0.5, 0.75}));                                                            // no ring, so only the pulse is heard
+        for (int i : {0, 1}) QVERIFY(d.hear(chief, s[size_t(i)].id));
+        const QList<Sung> all = sing(d, 2);
+        QVERIFY(near(when(all, "hat"), {0.5, 0.75, 1, 1.25}));
+        QVERIFY(near(when(all, "sine"), {0, 0.25, 1.5, 1.75}));
+        // It is kept in the file, and an earlier build is told that it cannot read it.
+        QString e;
+        const auto back = fromJson(toJson(d), &e);
+        QVERIFY2(back.has_value(), qPrintable(e));
+        QVERIFY(back->sculptures[0].stack[0].asleep && !back->sculptures[0].stack[1].asleep);
+        QCOMPARE(toJson(*back), toJson(d));
+        QCOMPARE(QJsonDocument::fromJson(toJson(on({hat}))).object()[u"schema"].toInt(), 5);
+        // One that sleeps bends nothing, but still shares its names, and can be rewritten.
+        Part low = carved(QStringLiteral("(share ((f 220))) (lift 12)"));
+        low.asleep = true;
+        QVERIFY(near(freqs(sing(on({low, carved(QStringLiteral("(play sine :freq f)"), 1)}), 1)), {220}));
+    }
+    void aStrikerDoesNotJump() {
+        // What knocks a striker is counted from the beginning. When the drum below is rewritten, parked or woken, the count goes on from where it was.
+        Document d;
+        const PartId a = add(d, 0, {drum(QStringLiteral("kick"), QStringLiteral("2020")), gear(GearKind::Strike, 8), carved(QStringLiteral("(play sine :freq (+ 100 clock))"), 8)});
+        const PartId c = add(d, 200, {carved(QStringLiteral("(when (= clock 5) (rotate (of 1) 1)) (when (= clock 9) (park 1)) (when (= clock 14) (wake 1))"), 4)});
+        QVERIFY(d.hear(d.sculpture(c)->stack[0].id, d.sculpture(a)->stack[0].id));
+        const QList<Sung> all = sing(d, 5);
+        QVERIFY(near(when(all, "kick"), {0, 0.5, 1, 1.75, 2.25, 3.75, 4.25, 4.75}));
+        QVERIFY(near(when(all, "sine"), when(all, "kick")));
+        QVERIFY(near(freqs(all, "sine"), {100, 101, 102, 103, 104, 105, 106, 107}));
+        // The same for a totem whose rhythm is a list that is rotated or handed over.
+        const QString beat = QStringLiteral("(let ((on (list 1 0 0 1 0 0 1 0)) (off (list 0 1 1 0))) (when (= (cycle on) 1) (play kick)) (when (= (mod clock 5) 4) (%1)))");
+        for (const char *how : {"rotate on 1", "trade on off", "handover on off 3"}) {
+            const QList<Sung> t = sing(on({carved(beat.arg(QLatin1String(how)), 8), gear(GearKind::Strike, 64), carved(QStringLiteral("(play sine :freq (+ 100 clock))"), 64)}), 4);
+            QVERIFY(when(t, "kick").size() > 8);
+            QVERIFY2(near(when(t, "sine"), when(t, "kick")), how);
+            QList<double> up;
+            for (int i = 0; i < when(t, "kick").size(); ++i) up << 100 + i;
+            QVERIFY2(near(freqs(t, "sine"), up), how);
+        }
+    }
+    void rewritingMovesNothing() {
+        // Lists of other lengths come and go, and steps of other heights, but every part stays where it stands: there is room for the largest from the start.
+        QList<Document> all;
+        for (const char *key : {"spare-steps", "changing-hands"}) for (const Example &x : examples()) if (QLatin1String(x.key) == QLatin1String(key)) all << x.make();
+        QCOMPARE(all.size(), 2);
+        // The same with a long list and a short one on the arms of a yoke, one of them inside a casting, and more on top.
+        Document d;
+        const Part brief = carved(QStringLiteral("(let ((a (list 1 2))) (play sine :freq (cycle a)))")), big = carved(QStringLiteral("(let ((a (list 100 200 300 40000.25 500 600 700 800))) (play sine :freq (cycle a)))"));
+        const PartId s = add(d, 0, {cam(CamKind::Lift, {0, 1}), yoke({brief, drum(QStringLiteral("hat"), QStringLiteral("2"))}, {big, drum(QStringLiteral("hat"), QStringLiteral("2"))}), pulse4()});
+        const PartId t = add(d, 400, {carved(QStringLiteral("(when (= (mod clock 16) 3) (trade (of 1 a) (of 2 a))) (when (= (mod clock 16) 9) (trade (of 2 a) (of 3)))"))});
+        const Stack &k = d.sculpture(s)->stack;
+        for (PartId id : {k[1].left[0].id, k[1].right[0].id, k[0].id}) QVERIFY(d.hear(d.sculpture(t)->stack[0].id, id));
+        QVERIFY(d.cast({{k[1].id, 1}, 0}));
+        all << d;
+        // A drum and a totem on an arm, parked and woken, and a totem in the trunk that parks itself: the arms stay as long as they are.
+        Document e;
+        const PartId u = add(e, 0, {yoke({drum(QStringLiteral("hat"), QStringLiteral("2222"))}, {carved(QStringLiteral("(play sine)"))}), carved(QStringLiteral("(when (= (mod clock 16) 7) (park self))"))});
+        const PartId w = add(e, 400, {carved(QStringLiteral("(when (= (mod clock 16) 2) (park)) (when (= (mod clock 32) 21) (wake 2))"))});
+        const Stack &m = e.sculpture(u)->stack;
+        for (PartId id : {m[0].left[0].id, m[0].right[0].id, m[1].id}) QVERIFY(e.hear(e.sculpture(w)->stack[0].id, id));
+        all << e;
+        for (const Document &doc : std::as_const(all)) {
+            const Rooms rooms = roomsFor(doc);
+            const auto where = [&](const Document &now, double turns) {
+                QHash<PartId, QPointF> at;
+                for (const Sculpture &q : now.sculptures) for (const Placed &pl : stand(q, turns).parts) at.insert(pl.part->id, pl.at + QPointF(0, pl.ride));
+                return at;
+            };
+            const auto first = where(become(doc, {}, rooms), 0);
+            int changes = 0;
+            Became b, last;
+            for (double turns : {0.3, 0.7, 1.4, 2.1, 3.3, 4.2, 5.1, 7.9}) {
+                sing(doc, turns, 128, &b);
+                changes += !b.parts.isEmpty();
+                const Document now = become(doc, b, rooms);
+                const auto here = where(now, turns);
+                for (auto it = first.cbegin(); it != first.cend(); ++it) QVERIFY2((here.value(it.key()) - *it).manhattanLength() < 1e-9, qPrintable(QStringLiteral("part %1 at %2").arg(it.key()).arg(turns)));
+                for (const Sculpture &q : now.sculptures) for (const Placed &pl : stand(q, turns).parts) if (pl.part->tall > 0 && pl.part->kind == Kind::Totem) QVERIFY(pl.h <= pl.part->tall + 1e-9);
+            }
+            QVERIFY(changes > 3);
+        }
+    }
+    void anEmptyPlaceIsCarvedButNotPlayed() {
+        const totem::CarvedPtr c = totem::carve(QStringLiteral("(when ? (play kick :amp ?))"));
+        QVERIFY(!c->ok() && c->readable());
+        QCOMPARE(c->holes, 2);
+        QVERIFY2(c->error.contains(QStringLiteral("empty place")) && c->error.contains(QStringLiteral("test")), qPrintable(c->error));
+        QVERIFY(c->boxes.size() > 4);
+        for (const char *bad : {"(when ?", "(play ?)", "(let ((? 1)) 2)", "(? 1 2)"}) QVERIFY2(!totem::carve(QString::fromLatin1(bad))->readable(), bad);
+        for (const char *fine : {"(rotate ? 1)", "(swap ? ?)", "(handover ? ? 16)", "(+ 1 ?)", "(let ((a ?)) (rotate a 1))", "(share ((a ?)))", "(list 1 ? 2)", "(heard ?)", "?"}) QCOMPARE(totem::carve(QString::fromLatin1(fine))->holes > 0, true);
+        // It goes on playing the last that was whole, and what is on it is saved.
+        Part p = carved(QStringLiteral("(when (zmod clock 4) (play kick))"));
+        const QString whole = p.code;
+        QVERIFY(write(p, QStringLiteral("(when ? (play kick))")));
+        QCOMPARE(p.code, whole);
+        QCOMPARE(p.face(), QStringLiteral("(when ? (play kick))"));
+        QVERIFY(!write(p, QStringLiteral("(when")));
+        const Document d = on({p, pulse4()});
+        QCOMPARE(when(sing(d, 1), "kick").size(), 4);
+        QString err;
+        const auto back = fromJson(toJson(d), &err);
+        QVERIFY2(back, qPrintable(err));
+        QCOMPARE(back->sculptures[0].stack[0].face(), p.face());
+        QCOMPARE(back->sculptures[0].stack[0].code, whole);
+        QVERIFY(write(p, QStringLiteral("(when (zmod clock 8) (play kick))")));
+        QVERIFY(p.draft.isEmpty() && p.code.contains(u'8'));
+    }
+    void blocksAreMoved() {
+        using namespace totem;
+        const auto find = [](const Carved &c, const char *text) { for (int i = 1; i < int(c.nodes.size()); ++i) if (movable(c, i) && textOf(c, i) == QLatin1String(text)) return i; return -1; };
+        const auto parent = [&](const Carved &c, const char *text) { return c.nodes[size_t(find(c, text))].parent; };
+        const CarvedPtr c = carve(QStringLiteral("(when (zmod clock 4) (play kick :amp 0.5) (play hat))\n(lift (cycle (list 0 3 7)))"));
+        QVERIFY(c->ok());
+        // Among others, before one and after the last.
+        QCOMPARE(moved(*c, find(*c, "(play hat)"), {-1, 0, 0}), QStringLiteral("(play hat)\n(when (zmod clock 4) (play kick :amp 0.5))\n(lift (cycle (list 0 3 7)))"));
+        QCOMPARE(moved(*c, find(*c, "7"), {-1, parent(*c, "7"), 0}), QStringLiteral("(when (zmod clock 4) (play kick :amp 0.5) (play hat))\n(lift (cycle (list 7 0 3)))"));
+        QCOMPARE(moved(*c, find(*c, ":amp 0.5"), {-1, find(*c, "(play hat)"), 1}), QStringLiteral("(when (zmod clock 4) (play kick) (play hat :amp 0.5))\n(lift (cycle (list 0 3 7)))"));
+        // Over another, they change places.
+        QCOMPARE(moved(*c, find(*c, "(zmod clock 4)"), {find(*c, "(play hat)")}), QStringLiteral("(when (play hat) (play kick :amp 0.5) (zmod clock 4))\n(lift (cycle (list 0 3 7)))"));
+        // Where something has to be, an empty place is left, and it can be filled again.
+        const QString gone = without(*c, find(*c, "(list 0 3 7)"));
+        QVERIFY(gone.endsWith(QStringLiteral("(lift (cycle ?))")));
+        const CarvedPtr g = carve(gone);
+        for (int i = 1; i < int(g->nodes.size()); ++i) if (g->nodes[size_t(i)].tag == Tag::Hole) QCOMPARE(put(*g, {i}, QStringLiteral("(list 0 3 7)")), c->code);
+        // Out of what is round it, which goes.
+        QCOMPARE(moved(*c, find(*c, "(play hat)"), {find(*c, "(when (zmod clock 4) (play kick :amp 0.5) (play hat))")}), QStringLiteral("(play hat)\n(lift (cycle (list 0 3 7)))"));
+        // To where it is already, or into itself, is no move.
+        const int hat = find(*c, "(play hat)"), when = c->nodes[size_t(hat)].parent;
+        QVERIFY(moved(*c, hat, {-1, when, 2}).isNull() && moved(*c, hat, {-1, when, 3}).isNull() && moved(*c, hat, {hat}).isNull() && moved(*c, when, {hat}).isNull() && moved(*c, when, {-1, when, 1}).isNull());
+        // Moving along inside a sum of two leaves no hole.
+        const CarvedPtr sum = carve(QStringLiteral("(lift (+ 1 2))"));
+        QCOMPARE(moved(*sum, find(*sum, "1"), {-1, parent(*sum, "1"), 2}), QStringLiteral("(lift (+ 2 1))"));
+        QCOMPARE(without(*sum, find(*sum, "1")), QStringLiteral("(lift (+ ? 2))"));
+        QCOMPARE(put(*carve(QString()), {-1, 0, 0}, QStringLiteral("(play kick)")), QStringLiteral("(play kick)"));
+        QCOMPARE(put(*carve(QStringLiteral("(do)")), {-1, find(*carve(QStringLiteral("(do)")), "(do)"), 0}, QStringLiteral("(play kick)")), QStringLiteral("(do (play kick))"));
+        QCOMPARE(nodeAtPath(*c, pathOf(*c, hat)), hat);
+        // Moves of the blocks of every totem that comes with Turnings: whatever can be read afterwards has lost nothing and gained nothing.
+        const auto words = [](const Carved &c) {
+            QStringList out;
+            for (int i = 1; i < int(c.nodes.size()); ++i) if (const Node &n = c.nodes[size_t(i)]; n.parent >= 0 && n.tag != Tag::Hole && !n.value.isEmpty()) out << n.value;
+            out.sort();
+            return out;
+        };
+        int tried = 0, read = 0;
+        for (const Example &e : examples()) {
+            const Document d = e.make();
+            for (const Sculpture &s : d.sculptures) climb(s.stack, {}, {s.id, 0}, [&](const Part &p, const Flow &, const StackRef &, int) {
+                if (p.kind != turnings::Kind::Totem) return;
+                const CarvedPtr k = carve(p.code);
+                const QStringList all = words(*k);
+                const QList<Slot> places = slotsOf(*k);
+                QCOMPARE(spotsOf(*k).size(), places.size());                                        // each can be aimed at
+                // All of them on a short totem, and some hundreds spread evenly over a long one, which has a hundred thousand.
+                const qint64 ways = qint64(k->nodes.size()) * places.size(), stride = ways > 8000 ? ways / 400 | 1 : 1;
+                qint64 way = 0;
+                for (int n = 1; n < int(k->nodes.size()); ++n) {
+                    if (k->nodes[size_t(n)].parent < 0 || !movable(*k, n)) continue;
+                    for (const Slot &to : places) {
+                        if (way++ % stride) continue;
+                        const QString next = moved(*k, n, to);
+                        if (next.isNull()) continue;
+                        ++tried;
+                        const CarvedPtr m = carve(next);
+                        if (!m->readable()) continue;
+                        ++read;
+                        if (to.over < 0 || !holds(*k, to.over, n)) QVERIFY2(words(*m) == all, qPrintable(textOf(*k, n) + QStringLiteral(" -> ") + next));
+                    }
+                }
+            });
+        }
+        QVERIFY2(tried > 2000 && read > 500 && read < tried, qPrintable(QStringLiteral("%1 tried, %2 can be read").arg(tried).arg(read)));
+        // What can be chosen can be read as it comes, and goes round another where it says it does.
+        for (const Make &m : makes()) {
+            QVERIFY2(carve(QString::fromLatin1(m.fresh))->readable(), m.fresh);
+            if (*m.around) QCOMPARE(carve(QString::fromLatin1(m.around))->holes > 0, true);
+        }
+    }
+    void theHandWins() {
+        const QString code = QStringLiteral("(let ((steps (list 100 200 300))) (play sine :freq (at steps 0)) (rotate steps 1))");
+        auto made = std::make_shared<Document>(on({carved(code, 4), carved(code, 4), drum(QStringLiteral("hat"), QStringLiteral("2000"))}));
+        const PartId one = made->sculptures[0].stack[0].id, two = made->sculptures[0].stack[1].id;
+        Registry reg;
+        reg.loadDirectory(QStringLiteral(DEFS_DIR), nullptr, true);
+        Rewriter r;
+        Ears ears;
+        std::vector<Note> found;
+        int tick = 0;
+        const auto go = [&](int ticks) {                                                                                     // each a quarter of a turn, note first
+            QList<double> out;
+            for (int end = tick + ticks; tick < end; ++tick) {
+                found.clear();
+                for (int i = 0; i < 64; ++i) perform(r, (tick + i / 64.0) / 4, (tick + (i + 1) / 64.0) / 4, tick == 0 && i == 0, reg, &found, &ears);
+                for (const Note &n : found) if (n.cue.drum == one || n.cue.drum == two) out << n.event.control(QStringLiteral("freq"));
+            }
+            return out;
+        };
+        const auto now = [&](PartId id) { return r.now().part(id)->code; };
+        r.follow(made);
+        go(4);
+        QCOMPARE(now(one), QStringLiteral("(let ((steps (list 300 100 200))) (play sine :freq (at steps 0)) (rotate steps 1))"));          // five ticks: the one at the end of a moment is in it
+        QVERIFY(now(one) != code && now(one) == now(two));
+        // A change elsewhere leaves it as it is. A change to one of them starts that one from there.
+        auto next = std::make_shared<Document>(*made);
+        next->sculptures[0].stack[2].pegs = {8, 8, 8, 8};
+        const QString was = now(one);
+        r.follow(next);
+        QCOMPARE(now(one), was);
+        auto hand = std::make_shared<Document>(*next);
+        hand->part(one)->code = QString(code).replace(QStringLiteral("300"), QStringLiteral("400"));
+        r.follow(hand);
+        QCOMPARE(now(one), hand->part(one)->code);
+        QCOMPARE(now(two), was);
+        // One that is kept as it has been goes on without a step lost, though it has moved on since.
+        const Shape seen = r.became().parts[two].now;
+        go(1);
+        auto kept = std::make_shared<Document>(*hand);
+        kept->part(two)->code = seen.code;
+        const QString on = now(two);
+        r.follow(kept);
+        QCOMPARE(now(two), on);
+        // Held, nothing more changes. Started again, all is as it was made.
+        r.hold(true);
+        go(3);
+        QCOMPARE(now(two), on);
+        r.start();
+        r.follow(kept);
+        QCOMPARE(now(one), kept->part(one)->code);
+        QCOMPARE(now(two), kept->part(two)->code);
+    }
+    void totemsAreSavedAndCast() {
+        Document d;
+        const PartId kick = add(d, 0, {drum(QStringLiteral("kick"), QStringLiteral("2000")), carved(QStringLiteral("(when (heard) (play clap :amp 0.2))\n(lift 7)"), 8)});
+        d.sculpture(kick)->stack[1].seed = 7;
+        QVERIFY(d.hear(d.sculpture(kick)->stack[1].id, d.sculpture(kick)->stack[0].id));
+        const QByteArray json = toJson(d);
+        QCOMPARE(QJsonDocument::fromJson(json).object()[u"schema"].toInt(), 5);
+        QString why;
+        const auto back = fromJson(json, &why);
+        QVERIFY2(back, qPrintable(why));
+        const Part &t = back->sculptures[0].stack[1];
+        QCOMPARE(t.kind, Kind::Totem);
+        QCOMPARE(t.code, d.sculpture(kick)->stack[1].code);
+        QCOMPARE(t.a, 8);
+        QCOMPARE(t.seed, 7);
+        QCOMPARE(t.hears, QList<PartId>{back->sculptures[0].stack[0].id});
+        QCOMPARE(toJson(*back), json);
+        QByteArray newer = json;
+        newer.replace("\"schema\": 5", "\"schema\": 6");
+        QVERIFY(!fromJson(newer, &why));
+        // One that cannot be read is kept as it is written, plays nothing, and stops nothing else.
+        Document bad = on({carved(QStringLiteral("(when (zmod clock")), drum(QStringLiteral("hat"), QStringLiteral("2"))});
+        QCOMPARE(sing(bad, 1).size(), 1);
+        QCOMPARE(fromJson(toJson(bad), &why)->sculptures[0].stack[0].code, QStringLiteral("(when (zmod clock"));
+        // In a casting, the code is cast: change it in one and the others follow.
+        Document c;
+        const PartId s = add(c, 0, {pulse4(), pulse4()});
+        const PartId first = c.cast({{s, 0}, 1});
+        QVERIFY(first);
+        Stack copy{*c.part(first)};
+        c.renumber(copy);
+        QVERIFY(c.insert({{s, 0}, 1}, copy));
+        QCOMPARE(c.poured(c.part(first)->mould), 2);
+        const Document before = c;
+        c.part(first)->left[0].code = QStringLiteral("(play hat)");
+        QVERIFY(c.pour(before));
+        QCOMPARE(c.sculpture(s)->stack[1].left[0].code, QStringLiteral("(play hat)"));
+        QCOMPARE(c.sculpture(s)->stack[2].left[0].code, QStringLiteral("(play hat)"));
     }
     void everyDrumOfEveryPieceIsHeard() {
         Registry reg;
@@ -1147,15 +1784,48 @@ private Q_SLOTS:
         for (const Example &e : examples()) {
             const Document d = e.make();
             QSet<PartId> silent;
-            for (const Sculpture &s : d.sculptures) if (s.foot) climb(s.stack, {}, {s.id, 0}, [&](const Part &p, const Flow &, const StackRef &, int) { if (p.kind == Kind::Drum) silent.insert(p.id); });
+            const bool wakes = toJson(d).contains("(wake");         // a spare one sleeps on, with nothing there to wake it
+            for (const Sculpture &s : d.sculptures) if (s.foot) climb(s.stack, {}, {s.id, 0}, [&](const Part &p, const Flow &, const StackRef &, int) { if (p.asleep && !wakes) return; if (p.kind == Kind::Drum || (p.kind == Kind::Totem && !totem::carve(p.code)->sounds.isEmpty())) silent.insert(p.id); });
             Ears ears;
+            Rewriter r;                                                 // some sleep until they are woken
+            r.follow(std::make_shared<const Document>(d));
             std::vector<Note> found;
-            for (int i = 0; i < 40 * 64 && !silent.isEmpty(); ++i) {
+            for (int i = 0; i < 100 * 64 && !silent.isEmpty(); ++i) {
                 found.clear();
-                notes(d, i / 64.0, (i + 1) / 64.0, i == 0, reg, &found, &ears);
+                perform(r, i / 64.0, (i + 1) / 64.0, i == 0, reg, &found, &ears);
                 for (const Note &n : found) silent.remove(n.cue.drum);
             }
             QVERIFY2(silent.isEmpty(), e.key);
+        }
+    }
+    void piecesFromTotemsPlayAsTheyDidThere() {
+        Registry reg;
+        reg.loadDirectory(QStringLiteral(DEFS_DIR), nullptr, true);
+        // How many notes Totems itself plays in the first so many ticks of each.
+        const struct { const char *key; int ticks, notes; } known[] = {{"first-gesture", 399, 100}, {"computed-controls", 399, 200}, {"rotating-list", 399, 399}, {"acid", 1999, 4980}, {"electropop", 2399, 11592}, {"arpeggios-in-phase", 2099, 15190}};
+        QCOMPARE(portedPieces().size(), 6);
+        for (const auto &k : known) {
+            const auto e = std::find_if(examples().cbegin(), examples().cend(), [&](const Example &x) { return QLatin1String(x.key) == QLatin1String(k.key); });
+            QVERIFY(e != examples().cend());
+            const Document d = e->make();
+            for (const Sculpture &q : d.sculptures) for (const Part &p : q.stack) if (p.kind == Kind::Totem) QVERIFY2(totem::carve(p.code)->ok(), k.key);
+            for (const Sculpture &q : d.sculptures) {                    // it sounds from where it did, wherever it stands
+                bool plays = false;
+                for (const Part &p : q.stack) plays |= p.kind == Kind::Totem && !totem::carve(p.code)->sounds.isEmpty();
+                const Part &under = q.stack[0];
+                if (q.foot && plays) QVERIFY2(std::fabs(panAt(q.x) + (under.kind == Kind::Cam && under.cam == CamKind::Lean ? under.steps[0] / 8.0 : 0)) < 0.03, k.key);
+            }
+            Rewriter r;
+            r.follow(std::make_shared<const Document>(d));
+            Ears ears;
+            std::vector<Note> found;
+            int notes = 0;
+            for (int i = 0; i < k.ticks; ++i) {
+                found.clear();
+                perform(r, i ? (i - 0.5) / 16 : 0, (i + 0.5) / 16, i == 0, reg, &found, &ears);
+                notes += int(found.size());
+            }
+            QVERIFY2(notes == k.notes, qPrintable(QStringLiteral("%1: %2").arg(QLatin1String(k.key)).arg(notes)));
         }
     }
     void everyPieceUsesSoundsThatExist() {
@@ -1172,7 +1842,23 @@ private Q_SLOTS:
                 if (to[i].turning) plucked += int(p.size());
             }
             notes(d, 0, 0.001, true, reg, &found);
-            if (toJson(d).contains("\"gate\"")) QVERIFY(!found.empty() && int(found.size()) <= plucked);
+            if (toJson(d).contains("\"totem\"")) {                     // a tick is not a note: what each one plays is looked at instead
+                for (const Sculpture &s : d.sculptures) climb(s.stack, {}, {s.id, 0}, [&](const Part &p, const Flow &, const StackRef &, int) {
+                    if (p.kind != Kind::Totem) return;
+                    const totem::CarvedPtr c = totem::carve(p.code);
+                    QVERIFY2(c->ok(), qPrintable(c->error));
+                    QVERIFY2(soundProblem(*c, reg).isEmpty(), qPrintable(soundProblem(*c, reg)));
+                });
+                // And nothing goes wrong in any of them as they play.
+                for (int i = 0; i < 8 * 64; ++i) {
+                    const std::vector<Drive> turning = drives(d, i / 64.0);
+                    for (size_t k = 0; k < d.sculptures.size(); ++k) climb(d.sculptures[k].stack, turning[k].flow, {d.sculptures[k].id, 0}, [&](const Part &p, const Flow &f, const StackRef &, int) {
+                        if (p.kind != Kind::Totem) return;
+                        const totem::Outcome o = totem::reckon(*totem::carve(p.code), worldOf(p, f, tickOf(p, f), false), totem::Ask::Notes);
+                        QVERIFY2(o.ok, qPrintable(QLatin1String(e.key) + u' ' + o.error));
+                    });
+                }
+            } else if (toJson(d).contains("\"gate\"")) QVERIFY(!found.empty() && int(found.size()) <= plucked);
             else QCOMPARE(int(found.size()), plucked);
             QVERIFY2(plucked > 0, e.key);
         }

@@ -140,3 +140,49 @@ PlayEvent voice(const Part &drum, quint8 peg, const Flow &f, double x, const Reg
 }
 
 }
+
+namespace turnings {
+
+PlayEvent voice(const totem::Sounding &s, const Flow &f, double x, const Registry &reg) {
+    PlayEvent e;
+    e.instrument = reg.find(s.sound);
+    if (!e.instrument) return e;
+    const double shine = std::clamp(f.shine, 0.0, 1.0);
+    const double cents = nudged(0, QStringLiteral("tune"), f, -100, 100, false);
+    for (const ControlSpec &c : e.instrument->controls) {
+        double own = c.def;
+        for (const auto &[key, value] : s.controls) if (key == c.key) own = value;
+        if (c.key != u"freq" && c.key != u"amp" && c.key != u"dur" && c.key != u"pan") own = nudged(own, c.key, f, c.min, c.max, c.unit == u"Hz");
+        double v = own;
+        if (c.key == u"freq") v = own * std::pow(2.0, (f.lift + cents / 100) / 12.0);
+        else if (c.key == u"amp") v = own * std::clamp(f.reach, 0.0, 1.0) * nudged(1.0, QStringLiteral("level"), f, 0, 1.5, false);
+        else if (c.key == u"dur") v = nudged(own, c.key, f, std::max(c.min, 0.02), std::min(c.max, 6.0), true);
+        else if (c.key == u"pan") v = own + panAt(x) + f.lean;
+        else if (c.key == u"cutoff") v = own * std::pow(2.0, (shine - 0.5) * 5.5);
+        else if (c.key == u"glide") v = own + f.glide;
+        else if (c.key == u"punch") v = own + 0.8 * (shine - 0.5);
+        e.controls.push_back(std::isfinite(v) ? std::clamp(v, c.min, c.max) : c.def);
+    }
+    return e;
+}
+
+QString soundProblem(const totem::Carved &c, const Registry &reg) {
+    for (const totem::Node &n : c.nodes) {
+        if (n.op != totem::Op::Play || n.tag != totem::Tag::Form) continue;
+        const QString sound = c.nodes[size_t(n.kids[0])].value;
+        const InstrumentPtr def = reg.find(sound);
+        if (!def) return QStringLiteral("There is no instrument called '%1'").arg(sound);
+        for (size_t i = 1; i < n.kids.size(); ++i)
+            if (def->controlIndex(c.nodes[size_t(n.kids[i])].value) < 0) return QStringLiteral("%1 has no control called :%2").arg(sound, c.nodes[size_t(n.kids[i])].value);
+    }
+    return {};
+}
+
+const Material &materialOf(const Part &p) {
+    static const Material marble{"", "marble", 0xd9d4c8, 220};
+    if (p.kind != Kind::Totem) return material(p.sound);
+    const totem::CarvedPtr c = totem::carve(p.face());
+    return c->sounds.isEmpty() ? marble : material(c->sounds.first());
+}
+
+}

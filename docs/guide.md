@@ -12,6 +12,8 @@ A turning is a stack of parts on a foot. The foot turns once every four beats, a
 4. Drag the cam with the red steps in above the gear. The drum rides up and down on its steps, and the notes go with it. Dashes mark how low and how high it goes; anything stacked above it sits still on the top line.
 5. Undo with **Cmd+Z** (Ctrl+Z elsewhere), twice. Press **Space** to stop.
 
+While it plays, the four lamps in the top bar are the beats of a turn, the first in orange, and beside them is the turn it is in, counted from 1.
+
 **Panic** is Escape twice, or the red button. It silences everything and ends the sound server. The next Run starts a fresh one.
 
 ## Reading a sculpture
@@ -37,13 +39,17 @@ Everything is drawn flat. A part's rim is rolled out across its width, so as it 
 | A wide orange slab with a number | A **landing**. It starts a new storey, free of the gears and cams below |
 | An orange bar with a cup at each end | A **yoke**. Each arm carries its own stack. What happens on an arm stays on that arm |
 | An orange frame with a letter on purple | A **casting**. Every frame with that letter holds the same parts, and they change together |
-| A block with a step, on a ground line | The **foot**. It is made of whatever its first drum is, or marble if it has none. The triangle on it means it turns; an open square means the brake is on |
+| A block with a step, on the ground | The **foot**. It is made of whatever its first drum is, or marble if it has none. The triangle on it means it turns; an open square means the brake is on |
 
 The colours are the ones Totems uses for the same jobs. Teal is rhythm: gears. Green lets things through or does not: clutches, climbs and gates. Pink is chance: chance cams, dice, and the edge of any cam that picks its steps. Navy is a list, read out step by step: the other cams. On a cam, red steps are whole numbers, which here are steps of pitch, and light blue steps are decimals. Yellow is a control of an instrument: tone cams. Orange is structure: yokes, landings and castings. Purple is a name, and olive is what one thing has from another: belts, and strikers.
 
+### Sky and land
+
+The sculptures stand on Totems' land, under its sky. The ground comes up to meet each foot, and what stands there throws its shadow on it, flat. The hour goes with how loud the music is: dawn when it is quiet or stopped, then day, dusk, and night at its loudest. The sun crosses the sky as that changes, and the moon comes up as it sets. It keeps time with the tempo, and never takes less than twenty turns to go from dawn to night. When you stop, it goes back to dawn.
+
 ### Round parts
 
-Select a drum, a cam or a gear and tick **round** on the bench, or press **Cmd+R**, and it is drawn as a circle that turns facing you. Select a foot first to do its whole sculpture, or a yoke or a casting to do everything in it. It plays the same notes either way.
+Select a drum, a cam or a gear and press **R**, or tick **round** on the bench, and it is drawn as a circle that turns facing you. Select a foot first to do its whole sculpture, or a yoke or a casting to do everything in it. With nothing selected, R does everything on the floor. If circles would stand taller than the window, the view draws back to keep them all in sight, and returns when you flip back. It plays the same notes either way.
 
 On a circle, now is at the top: the wire comes down from there to the middle. On a round lift, the part above rides up and down on the edge as it turns. A round drum rings longer the deeper its band is: drag the handle on its hub.
 
@@ -91,22 +97,85 @@ A cam with 1 : 4 beside it turns once for every four turns below it, so a cam of
 | Plug a peg in | Click an empty hole |
 | Change a peg | Click it: longer, then shorter, then out. For any of twelve lengths, drag it on the bench |
 | Have a gate hear a drum, or stop | Select the gate and drag the ring at its right to the drum |
+| Have a totem hear a drum, or get hold of it to rewrite it | Select the totem and drag the ring at its right there. It can go to a cam too |
 | Make a drum lower or higher | Select it and drag the handle on its right edge |
 | Make a drum ring longer | Select it and drag the handle at its top left |
-| Draw a part round, or rolled out again | Tick **round** on the bench, or Cmd+R |
+| Flip a part between side on and front on | Press R, or tick **round** on the bench. With nothing selected, R flips everything |
 | Put the brake on | Click the mark on the foot, or Cmd+B |
 | Move a sculpture | Drag its foot |
+| Move a block of a totem's code | Select the totem and drag the block by its word, onto any totem or the floor. With Alt, a copy |
+| Add, change or take off a block | Press **N**, or right-click a block |
+| Place a new totem | Right-click the floor, or double-click it, or press **N** with nothing selected |
+| Place a new part or a foot | Right-click the floor |
+| Put a totem or a part on another part, or under it | Right-click the part |
+| Everything else that can be done with a thing | Right-click it, or select it and press **M** |
 | Belt one sculpture to another | Select a part or a foot, then drag the ring at its left to the other sculpture |
-| Move a belt | Drag the belt, where it crosses open floor, to another foot |
+| Move a belt | Drag the belt, in the ground by the foot it turns, to another foot |
 | Take a belt off | Drag it to open floor, or select the foot it turns and press **Take Belt Off** |
-| Select the part above or below | Up and Down arrows |
+| Select the part or the block above or below | Up and Down arrows |
+| Change a block of code where it stands | Double-click it, or select it and press Enter |
 | Move a part, or a whole storey by its landing, up or down | Alt with the up and down arrows |
 | Pan and zoom | Drag the floor, scroll with two fingers, pinch. A mouse wheel zooms |
-| Fit everything | Cmd+0 |
+| See everything | **Fit**, in the bottom right corner, or Cmd+0 |
+| Come near a stack | Double-click it, or select it or a part of it and press F |
+| Move about when near | Drag the map in the corner |
+| Name a stack | Select its foot, and type a name on the bench |
+
+### The right button and the keys
+
+As in Totems, the floor can be worked without the rack. **Right-click open floor** and choose **New Totem…**, and a list opens: the totems on the rack, a sound on every beat, or any block by itself. Type to find one, or write what the totem is to say. It stands on a foot of its own, so it plays at once. It stands on the land at the place you clicked, or beside whatever is there already. **New Part…** does the same with drums, cams, gears and the rest.
+
+![The list for a new totem](img/new-totem.png)
+
+**Right-click a part**, a foot or a belt for all that can be done with it. **Put a Totem on Top…**, **Put a Part on Top…** and **Put a Part Underneath…** build a stack where it stands. **Pick Up** takes the part and what it holds up into your hand without a button held: click where it is to go. On a block of a totem's code, the menu is about that block, and **The Whole Totem** has the rest.
+
+| Key | What it does |
+|---|---|
+| Tab, Shift+Tab | The next totem, or the one before. A stack with no totem is stopped at once |
+| Up, Down | What is above or below: parts, and in a totem the blocks on it, in the order they are read |
+| Left, Right | Out to what holds the block or part, or in to the first thing in it |
+| Enter | Change the selected block where it stands. On any other part, go to the bench |
+| E | Go to the bench. Escape comes back |
+| Alt+Up, Alt+Down | Step the selected number. On a part, move it up or down its stack |
+| N | A new totem. On a selected totem, a new block; on a selected block, one inside it or after it. On any other part or a foot, a totem on top |
+| Shift+N | A totem on top of what is selected |
+| P, Shift+P | A part on top of what is selected, or underneath. With nothing selected, a new one |
+| X | Pick up what is selected. Then click, or choose a place with the keys and press Enter |
+| D | Duplicate |
+| Shift+D | Set it down on the floor, with what it holds up. A block is laid there as a totem of its own |
+| Backspace | Take away the selected block, or the whole part when no block is selected |
+| A | Put the brake on or take it off. Under loose parts, put a foot |
+| R | Flip between side on, with the rim rolled out, and front on, as a circle. It does the selected drum, cam or gear, everything on a selected foot, yoke or casting, or the whole floor when nothing is selected |
+| G | Stand every foot on level ground |
+| I J K L | Move about the floor. With Shift, further |
+| = and -, 0, F | Nearer, further, everything, and near what is selected |
+| M | The menu |
+| Cmd+T | The tempo |
+| H | Hide the bars, the rack, the bench and the map, or bring them back |
+
+**Blocks.** Click a block of a totem's code to select it, or click the totem's edge for the whole totem. Enter types over a number or a name there on the totem. A name that is changed where it is given changes wherever it is used, on the totems above as well. On a sound or an empty place Enter opens a list, and on a form it adds to it, or goes to the first empty place in it.
+
+![A number being typed over on a totem](img/typing.png)
+
+**Putting a block down with the keys.** After X, the arrows choose a block on any totem, and Tab goes round the places by it: inside, in place of it, after, before, and on the floor beside its totem. Places where it cannot go are left out. The line at the bottom says what Enter will do.
 
 While you carry a part, bars show where it can go, and the line at the bottom says what letting go will do.
 
+### Near and far
+
+A big piece starts far out, where its parts are too small to read. From there:
+
+- **Names** under the feet say which stack is which. A stack goes by what it plays until you give it a name.
+- **What sounds is outlined**, its foot lights, and so does the lamp beside its name.
+- **Words beside parts** are left out, but for those of the part you select or point at, and what is wrong with a totem. Nearer in they come back. Names and words stay one size however far out you go.
+
+Double-click a stack to come near enough to read it, at the place you clicked. The map in the corner then shows the whole floor, with a white frame round what is in sight. The bench opens along the bottom while something is selected, and closes when you press Escape. Names and words can each be turned off in the View menu.
+
+![Arpeggios in phase from far out, with a name under every stack and the belts in the ground](img/arpeggios-in-phase.png)
+
 ### Belts
+
+A belt goes down beside the stack it comes from, along under the land, and up into the foot it turns. Belts from one part share one run in the ground, with a branch up to each foot. A branch grows bright as its stack is heard.
 
 A belted sculpture behaves as if it stood on the part its belt comes from. Its time, pitch, loudness and tone all arrive along the belt. It keeps its own place on the floor, so it still sounds from where it stands.
 
@@ -197,6 +266,72 @@ Slip a **lean** cam under a drum and its notes spread out across the speakers. O
 
 A sculpture that stands to one side starts from there, so a lean of 0 leaves it where it was.
 
+### Totems in a stack
+
+A totem is code, carved on a block. Here it is a part like any other. Drag **beat**, **tune**, **echo** or **bend** from the rack, under TOTEM, onto a stack. Each is a place to start from.
+
+- **Write on it.** Click it and its code is on the bench. Type there. It is carved again the moment it can be read. Until then the totem goes on playing what it had, and the bench says what is missing.
+- **Drag its numbers.** On the selected totem, drag any number up or down. A whole number goes by ones, and `0.12` goes by hundredths.
+- **Move its blocks.** See below.
+- **Read it.** A panel's colour says what its word does, and a list of numbers is ridges that stand out as far as they are large. The ridge being read is lit, the cells under `zmod` count, and the eyes on `play` open when it sounds.
+
+**Its blocks move.** Select a totem and point at a block. It is outlined, with everything in it. Drag it by its word, or drag a number sideways, to another place on that totem, to another totem on any stack, or to the floor. Short white marks show everywhere it can go. A blue line means it will go in there, and a blue box that it will go in place of what is there. The line at the bottom says which.
+
+![A play on its way from one totem to another](img/moving-a-block.png)
+
+- **On top of another block,** the two change places. When that cannot be, the one that was there is laid on the floor beside its sculpture. Nothing that has other blocks in it is thrown away unless you take it to the rack.
+- **On the floor,** a block is a loose totem. It does not play there. Drag it back when you want it. You can also stand the loose totem on a stack, as it is.
+- **An empty place** is left where something is needed, as a dashed box with a cross. The totem goes on playing what it had until you fill it. Drop a block there, or click it and choose. On the bench, and typed, it is `?`.
+- **Alt** drags a copy. **Shift** drags the totem itself, as does its edge. **Escape** puts the block back. The rack throws it away.
+- **To choose a new one,** press **N** for the bottom of the totem, double-click a block to change it for another, or right-click it to add beside it, inside it or round it. Type to search the list, or to write what you want. It offers only what fits.
+
+**Its clock is how far it has been turned.** `clock` counts sixteen ticks to the turn, so `(zmod clock 4)` is every beat. Set **ticks a turn** on the bench for another number. So everything under a totem works on it without a word of it changing:
+
+| Put under it | And |
+|---|---|
+| A gear | It goes faster or slower. **back** makes its clock count down, **swing** swings it |
+| A clutch | It stops, and goes on from where it was |
+| A striker, on a drum | Each note of the drum is one tick |
+| A lift, reach, shine, lean, glide or tone cam | Every note it plays is raised, quietened, brightened, moved or slid |
+| A chance cam or a gate | Each of its notes is left to luck, or let through by what another drum does |
+
+**It bends what stands on it.** These four words are a cam, written:
+
+| Write | And everything above is |
+|---|---|
+| `(lift 7)` | raised by that many semitones |
+| `(reach 0.5)` | that loud, from 0 to 1 |
+| `(shine 0.8)` | that bright, from 0 to 1 |
+| `(lean -0.5)` | that far left or right, from -1 to 1 |
+
+`(lift (cycle (list 0 3 7 12)))`, with 4 ticks a turn, moves the drums above through four notes, one a beat. A totem can play and bend at once.
+
+**It listens.** Write `(heard)` or `(since)` and a ring appears at the totem's right. Drag it to a drum or another totem. `(heard)` is true when that sounded in the tick before, and `(since)` is how many ticks ago it last did. Drag to several, and `(heard 2)` asks after the second. `(below)` is true when the drum or totem right beneath sounds at this moment. A gate's ring can be dragged to a totem too.
+
+**It shares.** `(share ((root 110) (steps (list 1 1.5 2))))` at the top of a totem gives those names to every totem it holds up: up the stack, out along the arms of a yoke, and along a belt. A landing stops them.
+
+**It knocks.** Put a striker on a totem and each note the totem plays knocks the parts above one notch on. This works when what it plays hangs on its clock alone.
+
+**It rewrites.** A totem can change the piece while it plays: itself, other totems, cams and drums. Give a list a name with `let`, and use the name.
+
+| Write | And |
+|---|---|
+| `(rotate steps 1)` | the list called `steps` goes round by one |
+| `(swap low high)` | two named numbers change places, in this totem or, as `(of 1 low)`, in another |
+| `(trade steps (of 1))` | the list changes places with the steps of the cam, or the pegs of the drum, that the ring was dragged to first |
+| `(trade steps (of 2 line))` | it changes places with the list called `line` in the second thing the ring was dragged to |
+| `(handover steps (of 2 line) 16)` | the same, sixteen ticks from now. You see the two lists hop across, with the beats left |
+| `(wake 1)`, `(park 1)` | the first thing on the ring sounds, or falls silent. `(wake)` alone is all of them, `(park self)` is this totem |
+
+- These happen at every tick unless you say when: `(when (= (mod clock 16) 15) (rotate steps 1))` is once a turn. **shift** and **wake** on the rack are places to start from.
+- To have a part silent until it is woken, tick **asleep** on the bench. It is drawn faint, and still turns and holds up what is on it.
+- Your piece is not changed. Press Stop and it is as you made it. To have it stay as it has become, choose **Edit, Keep What It Has Become**, playing or stopped. Undo takes that back.
+- **Rewriting** in the toolbar holds everything as it is now. Click again to let it go on.
+- You can change anything while it is being rewritten. You start from what you see.
+- A dashed outline over a totem is room for a longer list that may come to it. Nothing above moves when it does.
+
+The words are those of Totems: `when if do let lambda call`, `+ - * / pow mod zmod`, `= < > and or not`, `list len at cycle map rand`, `play`, and `clock beat time bpm tpb`. `:amp` is as loud as written, so a totem's notes are quieter than a drum's until you raise it.
+
 ### Castings
 
 Drag **casting** from the rack to the foot of a part, or select the part and press **Cmd+K**. That part and everything on it goes into a frame with a letter.
@@ -224,7 +359,7 @@ What you change is written beside the drum. Changing the drum to another sound k
 
 ## The pieces
 
-**File, Open Example** has seventeen.
+**File, Open Example** has twenty-eight. After seventeen of turned parts come five that mix them with totems, and then the six that come with Totems.
 
 - **First turn.** One drum, and parts to drop in.
 - **Phase.** Two arms play the same twelve notes. The right arm stands on a slip, so it creeps ahead by a note every four turns, sliding all the way. The two drums ride at different heights when they are on different notes. After 48 turns they are together again. Change the slip's numbers to go faster, or take it out to hear them in step.
@@ -256,6 +391,33 @@ What you change is written beside the drum. Changing the drum to another sound k
 
 - **Nineteen.** Nineteen equal steps to the octave. The pads change chord every two turns, the tune's notes are long and short by turns, and its pegs are of many lengths. One pad is a little sharp of the other.
 
+- **Carved and turned.** The tune on the left is a totem. It stands on a lift cam, which moves it from turn to turn, and it rides the cam as a drum would. On the right a totem does a cam's work in one line for the acid drum on it, and another claps half a beat after each kick it hears.
+
+- **Knock code.** The totem at the bottom works out a rhythm of three in every eight. Each note it plays knocks the striker, which steps the cam and the bell above to the next note. The hats above the landing are free of that. The totem on the right hears the bell and answers a tick later, at a pitch left to chance.
+
+- **One root.** The totem at the bottom plays nothing. It names a root, which changes every turn, and a set of steps. Two totems on the arms of the yoke play by those names, one of them slowed by a gear. A belt takes the names to the pad across the floor.
+- **Spare steps.** The totem holds a second set of steps for the lift cam. Every two turns the cam and the totem trade. While a set waits on the totem it is turned round by one each turn, so it comes back changed.
+- **Changing hands.** The totem at the right plays nothing. It hands the bass line and the tune over to each other, called four beats ahead, turns the hat's pegs round, and wakes the clap for the end of every eight turns.
+
+These six are the pieces from Totems, totem for totem, with the same code:
+
+- **First gesture**, **Computed controls** and **Rotating list.** The three small ones to learn from, with their spare blocks lying at the right to be dragged in.
+- **Acid.** Ten totems at 130 beats a minute, with a build, a drop, and lists handed over between the totem at the left and the bass.
+- **Electropop.** A song for twelve totems, 72 turns long before it comes round.
+- **Arpeggios in phase.** Two totems play one figure and drift apart.
+
+They play the notes that they play in Totems, but for what `rand` throws, which each program throws for itself. A place on the floor is a place between the speakers here, so each stack off the middle stands on a lean cam that leans it back: take one out, or change its step, and that voice moves to the side it stands on. The belts carry the names that the first totem shares, and its clock.
+
+![Acid, brought over from Totems](img/acid.png)
+
+![Changing hands, with a handover on its way](img/changing-hands.png)
+
+![Carved and turned, with the tune selected](img/carved-and-turned.png)
+
+![Knock code, with the striker selected](img/knock-code.png)
+
+![One root, with the totem that shares selected](img/one-root.png)
+
 ![Question and answer, with the left gate selected](img/question-and-answer.png)
 
 ![Loose change, with the chance cam selected](img/loose-change.png)
@@ -283,4 +445,7 @@ What you change is written beside the drum. Changing the drum to another sound k
 | Ready but silent | Check that the foot shows a triangle, that the drum has pegs, that no reach or chance cam below it is at 0, and that no gate below it is shut or once gear finished |
 | A sculpture will not turn, though its foot shows a triangle | It is belted to one that is braked, or that has been stopped the same way |
 | A belt will not go to a foot | That sculpture already drives this one, directly or through others |
+| Red words beside a totem | That is what is wrong with its code. The same words are on the bench. `Nothing below shares` a name means no totem under it gives that name |
+| `There is an empty place` beside a totem | It has a dashed box with nothing in it. It plays what it had before. Drop a block there, click it to choose one, or undo |
+| A totem is a blank block, struck through | Its code cannot be read. Click it and finish it on the bench |
 | A part will not go where you want | Bars show the places that can take it. A part cannot go inside what it is holding up |

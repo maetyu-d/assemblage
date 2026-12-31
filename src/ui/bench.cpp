@@ -1,9 +1,11 @@
 #include "ui/bench.h"
+#include <QLineEdit>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QGridLayout>
 #include <QMouseEvent>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QMenu>
 #include <QSpinBox>
@@ -102,7 +104,7 @@ void Strip::paintEvent(QPaintEvent *) {
     for (int i = 0; i < n; ++i) {
         const QRectF c = cell(i).adjusted(1, 0, -1, 0);
         g.setPen(Qt::NoPen);
-        g.setBrush(i == front ? QColor(255, 255, 255, 230) : (i / 4) % 2 ? QColor(255, 255, 255, 60) : QColor(255, 255, 255, 110));
+        g.setBrush(i == front ? paint::chalk : (i / 4) % 2 ? QColor(255, 255, 255, 34) : QColor(255, 255, 255, 58));
         g.drawRoundedRect(c, 3, 3);
         if (p->kind == Kind::Drum) {
             const double mid = c.center().x(), foot = c.bottom() - 10;
@@ -127,15 +129,15 @@ void Strip::paintEvent(QPaintEvent *) {
             else if (p->kind == Kind::Cam && (p->cam == CamKind::Glide || p->cam == CamKind::Tone)) {                 // above or below the line that is the note
                 const double mid = c.top() + 4 + room / 2, off = room / 2 * p->steps[i] / (isTone(*p) ? 8 : std::max({12, hi, -lo}));
                 g.drawRoundedRect(QRectF(QPointF(c.left() + 2, mid - off), QPointF(c.right() - 2, mid)).normalized(), 2, 2);
-                g.fillRect(QRectF(c.left(), mid - 0.5, c.width(), isTone(*p) ? 2 : 1), isTone(*p) ? paint::control : paint::ink);
+                g.fillRect(QRectF(c.left(), mid - 0.5, c.width(), isTone(*p) ? 2 : 1), isTone(*p) ? paint::control : i == front ? paint::ink : paint::chalk);
             } else g.drawRoundedRect(QRectF(c.left() + 2, c.bottom() - 16 - tall, c.width() - 4, tall), 2, 2);
-            g.setPen(paint::ink);
+            g.setPen(i == front ? paint::ink : paint::chalk);
             g.drawText(QRectF(c.left(), c.bottom() - 14, c.width(), 13), Qt::AlignCenter, isClutch(*p) ? (p->steps[i] ? QStringLiteral("in") : QStringLiteral("out")) : lean && p->steps[i] ? (p->steps[i] < 0 ? QStringLiteral("L%1") : QStringLiteral("R%1")).arg(std::abs(p->steps[i])) : isChance(*p) ? QStringLiteral("%1%").arg(int(std::lround(p->steps[i] * 12.5))) : (isTone(*p) && p->steps[i] > 0 ? QStringLiteral("+") : QString()) + QString::number(p->steps[i]));
         }
     }
     // The front, where the wire is.
     const QRectF c = cell(front);
-    g.setPen(QPen(paint::ink, 1));
+    g.setPen(QPen(paint::accent, 2));
     g.drawLine(QPointF(c.center().x(), 1), QPointF(c.center().x(), 6));
 }
 
@@ -143,11 +145,11 @@ Bench::Bench(Canvas *c) : canvas_(c) {
     setFixedHeight(128);
     setAutoFillBackground(true);
     QPalette pal = palette();
-    pal.setColor(QPalette::Window, QColor(0xd6, 0xcf, 0xc0));
-    pal.setColor(QPalette::WindowText, paint::ink);
+    pal.setColor(QPalette::Window, paint::slate);
+    pal.setColor(QPalette::WindowText, paint::chalk);
     setPalette(pal);
     row_ = new QHBoxLayout(this);
-    row_->setContentsMargins(Canvas::kRack + 10, 8, 12, 8);
+    row_->setContentsMargins(12, 8, 12, 8);
     row_->setSpacing(14);
     title_ = new QLabel;
     title_->setWordWrap(true);
@@ -158,8 +160,15 @@ Bench::Bench(Canvas *c) : canvas_(c) {
     row_->addWidget(strip_, 1);
     connect(c, &Canvas::selectionChanged, this, &Bench::refresh);
     connect(c, &Canvas::changed, this, &Bench::refresh);
+    connect(c, &Canvas::rewritten, this, &Bench::refresh);
     connect(c, &Canvas::frame, strip_, qOverload<>(&QWidget::update));
     refresh();
+}
+
+void Bench::take() {
+    if (QWidget *code = findChild<QPlainTextEdit *>()) { code->setFocus(Qt::TabFocusReason); return; }
+    for (QWidget *w = nextInFocusChain(); w && w != this; w = w->nextInFocusChain())
+        if (isAncestorOf(w) && w->isVisible() && w->isEnabled() && (w->focusPolicy() & Qt::TabFocus)) { w->setFocus(Qt::TabFocusReason); return; }
 }
 
 void Bench::refresh() {
@@ -184,12 +193,13 @@ void Bench::refresh() {
         case Kind::Yoke: title_->setText(QStringLiteral("<b>yoke</b><br>Drop parts on either cup. What an arm does stays on that arm.")); break;
         case Kind::Gate: title_->setText(p->hears.isEmpty() ? QStringLiteral("<b>gate</b><br>Drag from the ring at its right to a drum, anywhere on the floor, and it will let notes through by what that drum does.")
                                                             : QStringLiteral("<b>gate</b><br>%1. Drag from the ring at its right to another drum to hear that too, or to one it hears to stop.").arg(describe(*p).section(QStringLiteral(". "), 1))); break;
+        case Kind::Totem: title_->setText(QStringLiteral("<b>totem</b><br>Code, carved. Sixteen ticks of its clock are one turn of what holds it up. Drag its blocks to move them, and its numbers up or down.")); break;
         case Kind::Landing: title_->setText(QStringLiteral("<b>landing</b><br>Starts a new storey. What stands on it is free of the gears and cams on the storey below. "
                                                            "Alt with the up and down arrows moves the whole storey.")); break;
         case Kind::Cast: title_->setText(QStringLiteral("<b>casting %1</b><br>There %2 of this one. Change anything inside any of them and they all change. What it stands on is its own.")
                                              .arg(mouldName(p->mould), canvas_->document().poured(p->mould) == 1 ? QStringLiteral("is one") : QStringLiteral("are %1").arg(canvas_->document().poured(p->mould)))); break;
         }
-        title_->setFixedWidth(rim ? 150 : 330);
+        title_->setFixedWidth(rim || p->kind == Kind::Totem ? 150 : 330);
     } else if (s) {
         title_->setFixedWidth(330);
         const QString by = canvas_->driverOf(s->id);
@@ -197,10 +207,11 @@ void Bench::refresh() {
                                                       "Drag the ring at its left to another foot to belt them together.")
                                      : QStringLiteral("<b>foot</b><br>Turned by a belt from %1 of another sculpture, as if it stood there: time, pitch, loudness and tone all come along the belt.")
                                            .arg(by == QStringLiteral("another foot") ? QStringLiteral("the foot") : by));
-    } else {
-        title_->setFixedWidth(560);
-        title_->setText(QStringLiteral("Drag parts from the rack onto a sculpture. A part is moved by whatever holds it up: gears bend time, cams bend pitch, loudness and tone, "
-                                       "and drums sound when their pegs slide past the wire down the middle.<br>Click a part to see its rim rolled out larger here."));
+    }
+    // With nothing selected there is nothing to say, and the floor has the room.
+    if (const bool open = p || s; open != open_) {
+        open_ = open;
+        Q_EMIT opened(open);
     }
 }
 
@@ -265,6 +276,14 @@ void Bench::build() {
         again->setSuffix(QStringLiteral(" turns"));
     };
 
+    const auto asleep = [&] {
+        auto *box = new QCheckBox(QStringLiteral("asleep"));
+        box->setObjectName(QStringLiteral("asleep"));
+        box->setToolTip(QStringLiteral("Silent until a totem wakes it with (wake). It still turns, and holds up what stands on it"));
+        line->addWidget(box);
+        connect(box, &QCheckBox::clicked, c, [c, id](bool on) { c->edit([&](Document &d) { Part *q = d.part(id); if (!q || q->asleep == on) return false; q->asleep = on; return true; }); });
+        sync_ << [box, c, id] { if (const Part *q = c->shown().part(id)) { const QSignalBlocker b(box); box->setChecked(q->asleep); } };
+    };
     if (const Part *p = canvas_->selectedPart()) {
         switch (p->kind) {
         case Kind::Drum: {
@@ -299,6 +318,7 @@ void Bench::build() {
                 c->edit([&](Document &d) { Part *q = d.part(id); if (!q) return false; q->ring = v; tidy(*q); return true; }, QStringLiteral("rings"));
             });
             sync_ << [ring, c, id] { if (const Part *q = c->document().part(id)) { const QSignalBlocker b(ring); ring->setValue(q->ring); } };
+            asleep();
             // The rest of the instrument, three to a row.
             const InstrumentPtr def = c->player() ? c->player()->registry().find(p->sound) : nullptr;
             if (!def) break;
@@ -487,6 +507,101 @@ void Bench::build() {
             };
             break;
         }
+        case Kind::Totem: {
+            // What is written on it. It is carved again as soon as it can be read; until then the totem goes on as it was.
+            auto *code = new QPlainTextEdit;
+            code->setObjectName(QStringLiteral("code"));
+            code->setAccessibleName(QStringLiteral("code"));
+            QFont mono(QStringLiteral("Menlo"));
+            mono.setStyleHint(QFont::Monospace);
+            mono.setPixelSize(11);
+            code->setFont(mono);
+            code->setLineWrapMode(QPlainTextEdit::NoWrap);
+            code->setTabChangesFocus(true);
+            code->setFixedSize(400, 110);
+            line->addWidget(code);
+            auto *side = new QVBoxLayout;
+            side->setSpacing(6);
+            side->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+            line->addLayout(side);
+            const auto beside = [&] { line = new QHBoxLayout; line->setSpacing(6); line->setAlignment(Qt::AlignLeft); side->addLayout(line); };
+            beside();
+            number(QStringLiteral("ticks"), 1, 64, [](const Part &q) { return q.a; }, [](Part &q, int v) { q.a = v; })->setToolTip(QStringLiteral("How many ticks of its clock make one turn of what holds it up. Sixteen is four to the beat"));
+            text(QStringLiteral("ticks a turn"));
+            asleep();
+            text(QStringLiteral("  throw"));
+            number(QStringLiteral("throw"), 1, limits::seed, [](const Part &q) { return q.seed; }, [](Part &q, int v) { q.seed = v; })->setToolTip(QStringLiteral("Which run of chances rand gives. The same number is the same run, every time"));
+            beside();
+            auto *hears = new QPushButton;
+            hears->setAccessibleName(QStringLiteral("hears"));
+            hears->setObjectName(QStringLiteral("hears"));
+            auto *menu = new QMenu(hears);
+            hears->setMenu(menu);
+            line->addWidget(hears);
+            connect(menu, &QMenu::aboutToShow, c, [c, id, menu] {
+                menu->clear();
+                const Part *g = c->document().part(id);
+                for (PartId drum : c->rings(id)) {
+                    const int nth = g ? int(g->hears.indexOf(drum)) + 1 : 0;        // as the code counts them
+                    QAction *one = menu->addAction(nth ? QStringLiteral("%1  %2").arg(nth).arg(c->drumName(drum)) : c->drumName(drum));
+                    one->setCheckable(true);
+                    one->setChecked(nth);
+                    QObject::connect(one, &QAction::triggered, c, [c, id, drum] { c->edit([&](Document &d) { return d.hear(id, drum); }); });
+                }
+            });
+            beside();
+            auto *problem = new QLabel;
+            problem->setObjectName(QStringLiteral("problem"));
+            problem->setWordWrap(true);
+            problem->setFixedWidth(300);
+            problem->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+            line->addWidget(problem);
+            const auto seen = std::make_shared<QString>();          // the code of the part as last known here
+            const auto made = std::make_shared<QString>();          // and as it was made, when a totem has rewritten it since
+            const auto tell = [c, id, code, problem, seen] {
+                const QString written = code->toPlainText();
+                const totem::CarvedPtr made = totem::carve(written);
+                QString wrong = made->ok() ? (c->player() ? soundProblem(*made, c->player()->registry()) : QString()) : made->error;
+                if (made->holes) wrong += QStringLiteral(". Until that is filled, it plays what it had");
+                else if (!wrong.isEmpty() && written != *seen) wrong = QStringLiteral("Not carved yet. ") + wrong;
+                else if (wrong.isEmpty()) wrong = c->fault(id);
+                if (problem->text() != wrong) problem->setText(wrong);
+            };
+            connect(code, &QPlainTextEdit::textChanged, c, [c, id, code, seen, tell] {
+                const QString written = code->toPlainText();
+                const totem::CarvedPtr made = totem::carve(written);
+                if (made->readable() && (!c->player() || soundProblem(*made, c->player()->registry()).isEmpty())) {
+                    *seen = written;
+                    c->edit([&](Document &d) { Part *q = d.part(id); return q && q->face() != written && write(*q, written); }, QStringLiteral("code"));
+                }
+                tell();
+            });
+            connect(c, &Canvas::frame, problem, tell);
+            sync_ << [c, id, code, hears, seen, made, tell] {
+                const Part *q = c->shown().part(id), *written = c->document().part(id);
+                if (!q || !written) return;
+                // Changed from elsewhere: stepped back, a number dragged on the floor, or rewritten by a totem. That last waits while
+                // the code is being written here. What is written then has the last word.
+                if (q->face() != *seen && (written->face() != *made || !code->hasFocus())) {
+                    *seen = q->face();
+                    const QSignalBlocker b(code);
+                    const int at = code->textCursor().position();
+                    code->setPlainText(q->face());
+                    QTextCursor cur = code->textCursor();
+                    cur.setPosition(std::min(at, int(q->face().size())));
+                    code->setTextCursor(cur);
+                }
+                *made = written->face();
+                const totem::CarvedPtr carved = totem::carve(q->face());
+                const bool listening = !q->hears.isEmpty() || carved->rings, hold = carved->rings && !carved->listens;
+                hears->setVisible(listening);
+                QStringList names;
+                for (PartId drum : q->hears) names << c->drumName(drum);
+                hears->setText(names.isEmpty() ? (hold ? QStringLiteral("choose what it has hold of") : QStringLiteral("choose what it hears")) : (hold ? QStringLiteral("has hold of ") : QStringLiteral("hears ")) + names.join(QStringLiteral(", ")));
+                tell();
+            };
+            break;
+        }
         case Kind::Yoke:
         case Kind::Landing: break;
         case Kind::Cast: {
@@ -502,6 +617,25 @@ void Bench::build() {
         }
         }
     } else if (canvas_->selectedSculpture()) {
+        auto *name = new QLineEdit;
+        name->setObjectName(QStringLiteral("name"));
+        name->setMaxLength(limits::name);
+        name->setFixedWidth(150);
+        name->setAccessibleName(QStringLiteral("Name"));
+        name->setToolTip(QStringLiteral("What is written under its foot. Left empty, it goes by what it plays"));
+        line->addWidget(name);
+        connect(name, &QLineEdit::textEdited, c, [c, id](const QString &t) {
+            c->edit([&](Document &d) { Sculpture *s = d.sculpture(id); if (!s || s->name == t.simplified()) return false; s->name = t.simplified(); return true; }, QStringLiteral("name/%1").arg(id));
+        });
+        connect(name, &QLineEdit::editingFinished, c, &Canvas::endGesture);
+        sync_ << [name, c, id] {
+            const Sculpture *s = c->document().sculpture(id);
+            if (!s) return;
+            if (name->text().simplified() != s->name) name->setText(s->name);
+            Sculpture plain = *s;
+            plain.name.clear();
+            name->setPlaceholderText(Canvas::titleOf(plain));
+        };
         auto *brake = new QCheckBox(QStringLiteral("Brake"));
         line->addWidget(brake);
         connect(brake, &QCheckBox::clicked, c, [c] { c->toggleBrake(); });
@@ -527,7 +661,7 @@ void Bench::build() {
         line = top;
         auto *round = new QCheckBox(QStringLiteral("round"));
         round->setObjectName(QStringLiteral("round"));
-        round->setToolTip(QStringLiteral("Draws it as a circle turning face on, instead of with its rim rolled out. It sounds the same"));
+        round->setToolTip(QStringLiteral("Draws it as a circle turning face on, instead of with its rim rolled out. It sounds the same (R)"));
         line->addWidget(round);
         connect(round, &QCheckBox::clicked, c, &Canvas::faceSelected);
         sync_ << [round, c, id] { if (const Part *q = c->document().part(id)) { const QSignalBlocker b(round); round->setChecked(q->round); } };

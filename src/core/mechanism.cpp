@@ -31,7 +31,7 @@ static quint64 spell(const QString &s) {                       // so that two so
 
 Flow grounded(Flow f) {
     f.shut = !f.open();
-    f.ground = {f.turns, f.lift, f.reach, f.shine, f.glide, f.lean, f.back, f.knock, f.beat, f.nudges, f.odds, f.bars, f.dice, f.waiting, f.begun};
+    f.ground = {f.turns, f.lift, f.reach, f.shine, f.glide, f.lean, f.back, f.knock, f.beat, f.nudges, f.odds, f.bars, f.dice, f.waiting, f.begun, f.names, f.teller};
     f.storey = 1;
     f.from = 1;
     f.to = 1000;
@@ -44,10 +44,12 @@ static Knock knockOf(const Part &d, const Flow &in) {
     k.by = d.id;
     k.back = in.back;
     k.pos = in.turns;
+    k.at = d.before;
+    if (d.asleep) return k;
     const int n = int(d.pegs.size());
     if (in.dice) {                                  // each throw knocks, wherever it lands
         if (std::all_of(d.pegs.cbegin(), d.pegs.cend(), [](quint8 g) { return !g; })) return k;
-        k.at = in.beat.at;
+        k.at += in.beat.at;
         k.since = in.beat.since;
         k.pos = in.beat.pos;
         k.held = in.beat.held;
@@ -67,10 +69,69 @@ static Knock knockOf(const Part &d, const Flow &in) {
     return k;
 }
 
+qint64 tickOf(const Part &p, const Flow &in) { return qint64(std::floor(in.turns * p.a + 1e-7)); }
+
+totem::World worldOf(const Part &p, const Flow &in, qint64 tick, bool below) {
+    totem::World w;
+    w.tick = tick;
+    w.tpb = p.a / 4.0;
+    w.beat = in.turns * 4;
+    w.bpm = in.bpm;
+    w.time = in.now * 240.0 / std::max(1, in.bpm);
+    w.seed = p.seed;
+    w.names = &in.names;
+    w.below = below;
+    // What it hears is told in ticks of the floor, and only what sounded before this moment counts.
+    for (PartId id : p.hears) {
+        double ago = 1e6;
+        if (in.ears)
+            if (const auto it = in.ears->constFind(id); it != in.ears->cend() && in.now - *it >= kSame) ago = std::max(1.0, std::round((in.now - *it) * p.a));
+        w.ago.push_back(ago);
+    }
+    return w;
+}
+
+// What a totem's notes do to a striker above it. They can be counted only when they hang on nothing but its own clock.
+static void knockOfTotem(const Part &p, const totem::Carved &c, const Flow &in, Flow *out) {
+    if (c.sounds.isEmpty()) return;
+    out->teller = in.dice || !c.alone ? p.id : 0;
+    if (out->teller) return;
+    Knock k;
+    k.on = true;
+    k.by = p.id;
+    k.back = in.back;
+    k.pos = in.turns;
+    k.at = p.before;
+    if (p.asleep) { out->knock = k; return; }
+    const totem::Tally t = totem::knocks(c, p.seed, in.turns * p.a, in.back);
+    k.at += t.at;
+    k.since = t.since / p.a;
+    k.held = k.since > 1e-7 || (in.beat.on && in.beat.held);
+    if (in.beat.on) { k.pos = in.beat.pos; k.since += in.beat.since; }
+    out->knock = k;
+}
+
 Flow through(const Part &p, const Flow &in) {
     Flow out = in;
     const double t = in.turns;
-    if (p.kind == Kind::Drum) out.knock = knockOf(p, in);
+    if (p.kind == Kind::Drum) { out.knock = knockOf(p, in); out.teller = 0; }
+    else if (p.kind == Kind::Totem) {
+        const totem::CarvedPtr c = totem::carve(p.code);
+        if (c->ok()) {
+            if (c->bends || !c->shares.isEmpty()) {             // what it hands on, as a cam would, and the names it gives
+                totem::Outcome o = totem::reckon(*c, worldOf(p, in, tickOf(p, in), !in.teller && in.knock.on && !in.knock.held), totem::Ask::Bends);
+                for (totem::Given &g : o.shares) g.from = p.id;
+                if (o.ok) out.names += o.shares;
+                if (o.ok && !p.asleep) {
+                    out.lift += o.lift;
+                    out.reach *= o.reach;
+                    if (o.shine) out.shine = *o.shine;
+                    out.lean += o.lean;
+                }
+            }
+            knockOfTotem(p, *c, in, &out);
+        }
+    }
     else if (p.kind == Kind::Cam) {
         const int v = p.steps.value(frontStep(p, in));
         switch (p.cam) {
@@ -98,6 +159,7 @@ Flow through(const Part &p, const Flow &in) {
         out.lean = in.ground.lean;
         out.back = in.ground.back;
         out.knock = in.ground.knock;
+        out.teller = in.ground.teller;
         out.beat = in.ground.beat;
         out.nudges = in.ground.nudges;
         out.odds = in.ground.odds;
@@ -105,6 +167,7 @@ Flow through(const Part &p, const Flow &in) {
         out.dice = in.ground.dice;
         out.waiting = in.ground.waiting;
         out.begun = in.ground.begun;
+        out.names = in.ground.names;
         ++out.storey;
     } else if (p.kind == Kind::Cast) {
         for (const Part &q : p.left) out = through(q, out);         // what stands on a casting stands on the last part in it
@@ -201,16 +264,23 @@ int frontStep(const Part &cam, const Flow &in) {
 
 // Whether the kth note of a drum gets past the chance cams below it. It depends on nothing else, so a tune that is played again
 // a turn later, or cast twice, loses the same notes.
-static bool lucky(const Part &d, const Flow &f, qint64 k) {
-    quint64 salt = spell(d.sound);
+bool lucky(const Flow &f, const QString &sound, qint64 k, int round, int which) {
+    quint64 salt = spell(sound) + quint64(which) * 0x2545f4914f6cdd1dull;
     for (const Odds &o : f.odds) {
-        if (toss(wrap(k, qint64(o.again) * d.pegs.size()), o.seed, ++salt) >= o.odds) return false;
+        if (toss(wrap(k, qint64(o.again) * round), o.seed, ++salt) >= o.odds) return false;
     }
     return true;
 }
+static bool lucky(const Part &d, const Flow &f, qint64 k) { return d.kind == Kind::Totem || lucky(f, d.sound, k, int(d.pegs.size())); }       // a totem's notes are thrown for one by one, later
 
 static void strike(const Part &d, const Flow &f0, const Flow &f1, bool opening, std::vector<Pluck> *out) {
-    const int n = int(d.pegs.size());
+    if (d.asleep) return;
+    const bool carved = d.kind == Kind::Totem;
+    if (carved) { const totem::CarvedPtr c = totem::carve(d.code); if (!c->ok() || (c->sounds.isEmpty() && !c->rewrites)) return; }
+    const int n = carved ? d.a : int(d.pegs.size());
+    const auto pegAt = [&](int i) -> quint8 { return carved ? quint8(kMedium) : d.pegs[i]; };
+    // The drum or totem beneath it sounds in this same moment.
+    const bool below = !f1.teller && f1.knock.on && (f0.knock.at != f1.knock.at || (opening && !f0.knock.held));
     const double p0 = f0.turns, p1 = f1.turns;
     if (n <= 0 || f1.reach <= 0 || !f1.open() || f1.waiting) return;
     // Coming off a once gear, it starts part of the way through this moment.
@@ -219,9 +289,9 @@ static void strike(const Part &d, const Flow &f0, const Flow &f1, bool opening, 
         if (f0.beat.at == f1.beat.at && !f0.waiting && (!opening || f0.beat.held)) return;
         const double u = (p1 - std::floor(p1)) * n, hole = std::floor(u + 0.5);
         const int i = int(hole) % n;
-        if (std::fabs(u - hole) > 1e-6 || !d.pegs[i] || !lucky(d, f1, qint64(f1.beat.at))) return;
+        if (std::fabs(u - hole) > 1e-6 || !pegAt(i) || !lucky(d, f1, qint64(f1.beat.at))) return;
         const double swept = std::fabs(f1.beat.pos - f0.beat.pos);
-        out->push_back({d.id, i, d.pegs[i], f0.waiting ? late : swept > 0 ? std::clamp(1 - f1.beat.since / swept, 0.0, 1.0) : 0, f1});
+        out->push_back({d.id, i, pegAt(i), f0.waiting ? late : swept > 0 ? std::clamp(1 - f1.beat.since / swept, 0.0, 1.0) : 0, f1, qint64(std::llround(p1 * n)), below});
         return;
     }
     if (p0 == p1 && !opening && !f0.waiting) return;
@@ -231,7 +301,7 @@ static void strike(const Part &d, const Flow &f0, const Flow &f1, bool opening, 
     const double span = p1 - p0, swept = std::fabs(f1.beat.pos - f0.beat.pos);
     int made = 0;
     for (int i = 0; i < n && made < 8; ++i) {
-        if (!d.pegs[i]) continue;
+        if (!pegAt(i)) continue;
         const double q = double(i) / n;
         // Whole turns m at which this peg is at the front: p0 < m + q <= p1 going forward, p1 <= m + q < p0 going back.
         double first, last;
@@ -246,9 +316,19 @@ static void strike(const Part &d, const Flow &f0, const Flow &f1, bool opening, 
             double when = span == 0 ? 0 : std::clamp((m + q - p0) / span, 0.0, 1.0);
             if (f0.waiting) when = late + (1 - late) * when;
             if (f1.beat.on && when > 0) when = swept > 0 ? std::clamp(1 - f1.beat.since / swept, 0.0, 1.0) : 1;      // together with the peg that knocked
-            if (lucky(d, f1, qint64(m) * n + i)) out->push_back({d.id, i, d.pegs[i], when, f1});
+            if (lucky(d, f1, qint64(m) * n + i)) out->push_back({d.id, i, pegAt(i), when, f1, qint64(m) * n + i, below});
         }
     }
+}
+
+double knocked(const Document &d, PartId id, double turns, const Ears *ears) {
+    double at = 0;
+    const std::vector<Drive> all = drives(d, turns, ears);
+    for (size_t i = 0; i < all.size(); ++i)
+        climb(d.sculptures[i].stack, all[i].flow, {d.sculptures[i].id, 0}, [&](const Part &p, const Flow &f, const StackRef &, int) {
+            if (p.id == id && sounds(p)) if (const Flow up = through(p, f); up.knock.by == id) at = up.knock.at;
+        });
+    return at;
 }
 
 bool opens(const Bar &b, const Ears &ears, double at) {
@@ -323,7 +403,7 @@ void listen(std::vector<Calling> *all, Ears *ears) {
 
 static void pass(const Stack &s, Flow f0, Flow f1, bool opening, std::vector<Pluck> *out) {
     for (const Part &p : s) {
-        if (p.kind == Kind::Drum) strike(p, f0, f1, opening, out);
+        if (sounds(p)) strike(p, f0, f1, opening, out);
         else if (p.kind == Kind::Yoke) {
             pass(p.left, grounded(f0), grounded(f1), opening, out);
             pass(p.right, grounded(f0), grounded(f1), opening, out);
@@ -335,7 +415,15 @@ static void pass(const Stack &s, Flow f0, Flow f1, bool opening, std::vector<Plu
 
 void plucks(const Stack &s, const Flow &from, const Flow &to, bool opening, std::vector<Pluck> *out) { pass(s, grounded(from), grounded(to), opening, out); }
 
-std::vector<Drive> drives(const Document &d, double floorTurns) {
+Flow floorFlow(const Document &d, double floorTurns, const Ears *ears) {
+    Flow f;
+    f.turns = f.now = floorTurns;
+    f.bpm = d.bpm;
+    f.ears = ears;
+    return f;
+}
+
+std::vector<Drive> drives(const Document &d, double floorTurns, const Ears *ears) {
     const int n = int(d.sculptures.size());
     std::vector<Drive> out{size_t(n)};
     QHash<PartId, int> home;                        // the sculpture each belt comes from
@@ -362,7 +450,7 @@ std::vector<Drive> drives(const Document &d, double floorTurns) {
         Drive &drive = out[size_t(i)];
         if (!s.foot || s.braked) return;
         if (!s.belt) {
-            drive.flow.turns = floorTurns;
+            drive.flow = floorFlow(d, floorTurns, ears);
             drive.turning = true;
             drive.flow = grounded(drive.flow);
         } else {
@@ -404,6 +492,7 @@ double radius(const Part &p) {
     case Kind::Yoke: return 13;
     case Kind::Landing: return 50;
     case Kind::Gate: return 30;
+    case Kind::Totem: return totem::carve(p.face())->width / 2;
     case Kind::Cast: {
         double r = 13;
         for (const Part &q : p.left) r = std::max(r, radius(q));
@@ -430,6 +519,7 @@ double height(const Part &p) {
     case Kind::Yoke: return 12;
     case Kind::Landing: return 13;
     case Kind::Gate: return 16;
+    case Kind::Totem: return totem::carve(p.face())->height;
     case Kind::Cast: {
         double h = 2 * rim;
         for (const Part &q : p.left) h += height(q);
@@ -458,13 +548,13 @@ double lobe(const Part &cam, int step) { return 19 + cam.steps.value(step) * 4.5
 
 static int lowest(const Part &cam) { return int(std::min_element(cam.steps.cbegin(), cam.steps.cend()) - cam.steps.cbegin()); }
 
-double seat(const Part &p, const Flow &in) {
+static double seatNow(const Part &p, const Flow &in) {
     if (p.kind == Kind::Cast) {
         double h = 2 * rim;
         Flow f = in;
         const Part *under = nullptr;
         for (const Part &q : p.left) {
-            h += seat(q, f) + (under && rides(q) ? travel(*under) : 0);
+            h += seat(q, f) + (under && rides(q) ? room(*under) : 0);
             f = through(q, f);
             under = &q;
         }
@@ -474,6 +564,10 @@ double seat(const Part &p, const Flow &in) {
     // What stands on a lift rides on a pin, long enough to keep it clear of the highest step while the lowest is at the wire.
     return height(p) + rise(p, lowest(p)) + crest(p) + 2;
 }
+
+double seat(const Part &p, const Flow &in) { return std::max(p.tall, seatNow(p, in)); }
+double room(const Part &p) { return std::max(p.far, travel(p)); }
+double spread(const Part &p) { return radius(p) + (p.kind == Kind::Totem ? totem::carve(p.face())->overhang : 0); }
 
 double travel(const Part &p) { return p.kind == Kind::Cam && p.cam == CamKind::Lift ? crest(p) - rise(p, lowest(p)) : 0; }
 // A value of the step at the wire, on its way to that of the next.
@@ -509,7 +603,9 @@ struct Reach { double left = 0, right = 0; };
 // Room beside a part for what is written there: the name of what it moves or hears, or how it goes round.
 double words(const Part &p) {
     if (p.kind == Kind::Gate) return 116;
-    if (p.kind != Kind::Cam) return 0;
+    const double sleep = p.asleep || p.naps ? 40 : 0;
+    if (p.kind == Kind::Totem) return (p.a == 16 ? 0 : 62) + (p.hears.isEmpty() ? 0 : 50 + 50 * std::min(5, int(p.hears.size()))) + sleep;
+    if (p.kind != Kind::Cam) return sleep;
     const double way = p.way == Way::Round ? 0 : p.way == Way::Once ? 34 : 54, more = way + (p.octave == 12 ? 0 : 76) + (p.again ? 64 : 0);
     return isTone(p) ? 86 + more : more > 0 ? more + 12 + (p.a == p.b ? 0 : 26) : 0;
 }
@@ -524,7 +620,7 @@ Reach measure(const Stack &s, QHash<PartId, Reach> *arms, Reach r = {}) {       
             r.right += form::rim;
             continue;
         }
-        const double own = form::radius(*it) + (it->kind == Kind::Drum ? 14 : 0);
+        const double own = std::max(it->wide, form::spread(*it) + (it->kind == Kind::Drum ? 14 : 0));
         if (it->kind == Kind::Yoke) {
             const Reach l = it->left.empty() ? Reach{form::socket, form::socket} : measure(it->left, arms);
             const Reach g = it->right.empty() ? Reach{form::socket, form::socket} : measure(it->right, arms);
@@ -547,7 +643,7 @@ void set(const Stack &s, const StackRef &ref, QPointF at, Flow f, const QHash<Pa
     qsizetype underAt = -1;
     for (const Part &p : s) {
         // Only the part standing right on a lift goes up and down. Room is left for it, so what is above it sits still.
-        const double room = under && form::rides(p) ? form::travel(*under) : 0, up = room > 0 ? form::ride(*under, below) : 0;
+        const double room = under && form::rides(p) ? form::room(*under) : 0, up = room > 0 ? form::ride(*under, below) : 0;
         if (underAt >= 0 && room > 0) (*out).parts[underAt].pin += up;
         Placed pl;
         pl.part = &p;
@@ -599,7 +695,7 @@ void set(const Stack &s, const StackRef &ref, QPointF at, Flow f, const QHash<Pa
 
 Standing stand(const Sculpture &s, double floorTurns) {
     Flow f;
-    f.turns = floorTurns;
+    f.turns = f.now = floorTurns;
     return stand(s, f);
 }
 

@@ -1,0 +1,242 @@
+{
+    "bpm": 132,
+    "schema": 5,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "name": "conductor",
+            "stack": [
+                {
+                    "code": "(share ((section (/\n                   (-\n                     (mod clock 1024)\n                     (mod clock 128))\n                   128))\n        (bar (/\n               (- (mod clock 128) (mod clock 16))\n               16))\n        (eighth (/ (- clock (mod clock 2)) 2))\n        (turn (/\n                (- (mod clock 128) (mod clock 32))\n                32))\n        (low (at (list 0 0 -2 -2) turn))\n        (mid (at (list 3 3 3 2) turn))\n        (top (at (list 7 8 7 7) turn))\n        (deep (at (list 0 -4 -9 -5) turn))\n        (chord (list low\n                 mid\n                 top\n                 (+ low 12)\n                 (+ mid 12)\n                 (+ top 12)))\n        (pattern (list 7 10 12 5 7 15 12 10 5 12 7\n                       10))\n        (together (> (mod clock 1024) 191))\n        (phase (if (> (mod clock 1024) 191)\n                 (/\n                   (-\n                     (- (mod clock 1024) 192)\n                     (mod clock 64))\n                   64)\n                 0))))\n(when (= (mod clock 128) 48)\n  (handover (of 1 line) (of 2 line) 16))\n(when (= (mod clock 1024) 895) (wake 1))",
+                    "hears": [
+                        2,
+                        3
+                    ],
+                    "kind": "totem",
+                    "pulley": 1,
+                    "ticks": 16
+                }
+            ],
+            "x": -900,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "top line",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        6
+                    ]
+                },
+                {
+                    "code": "(let ((level (at\n               (list 0.8 0.8 0.8 0.8 0.4 0 0.8 0.9)\n               section)))\n  (when (and\n          (and (> level 0) (zmod clock 2))\n          (or (> section 0) (> bar 3)))\n    (play sine\n      :freq (* 220\n              (pow 2\n                (/ (at (list top mid) eighth) 12)))\n      :amp (* 0.25 level)\n      :dur 0.32\n      :pan 0.3)))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": -675,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "arpeggio",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        4
+                    ]
+                },
+                {
+                    "code": "(let ((line (list 0 1 2 0 1 2)))\n  (let ((level (at\n                 (list 1 1 0.8 0.8 0.4 0.6 0.9 1)\n                 section))\n        (figure line))\n    (when (> level 0)\n      (play pulse\n        :freq (* 110\n                (pow 2\n                  (/\n                    (at chord (at figure clock))\n                    12)))\n        :amp (* 0.25 level)\n        :dur 0.2\n        :cutoff 1800\n        :width 0.4\n        :pan -0.2)\n      (play sine\n        :freq (* 110\n                (pow 2\n                  (/\n                    (at chord (at figure clock))\n                    12)))\n        :amp (* 0.16 level)\n        :dur 0.2\n        :pan -0.1))))",
+                    "kind": "totem",
+                    "pulley": 3,
+                    "ticks": 16
+                }
+            ],
+            "x": -450,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "bass",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        2
+                    ]
+                },
+                {
+                    "code": "(let ((level (at (list 0 1 1 1 0.6 0.8 1 1) section))\n      (pedal (at (list 0 0 0 0.7 0 0 0.8 1) section)))\n  (when (and (> level 0) (zmod clock 32))\n    (play pad\n      :freq (* 55 (pow 2 (/ deep 12)))\n      :amp (* 0.4 level)\n      :dur 4.2\n      :cutoff 900)\n    (play pad\n      :freq (* 55 (pow 2 (/ (+ deep 7) 12)))\n      :amp (* 0.24 level)\n      :dur 4.2\n      :cutoff 1100\n      :pan 0.3))\n  (when (and (> pedal 0) (zmod clock 2))\n    (play acid\n      :freq (* 55 (pow 2 (/ deep 12)))\n      :amp (* 0.22 pedal)\n      :dur 0.2\n      :cutoff 600\n      :res 0.1\n      :env 1\n      :wave 1)))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": -225,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "counting",
+            "stack": [
+                {
+                    "code": "(let ((count (at (list 0 2 3 4 0 5 6 6) section)))\n  (when (and (> count 0) (zmod clock 2))\n    (play pulse\n      :freq (* 220\n              (pow 2\n                (/ (at chord (mod eighth count)) 12)))\n      :amp 0.2\n      :dur 0.35\n      :cutoff 2400\n      :width 0.5\n      :pan 0.1)))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 0,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "figure",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -3
+                    ]
+                },
+                {
+                    "code": "(let ((level (at (list 0 1 1 1 1 1 1 1) section)))\n  (when (and together (> level 0))\n    (play sine\n      :freq (* 220\n              (pow 2 (/ (at pattern clock) 12)))\n      :amp (* 0.23 level)\n      :dur 0.22\n      :pan -0.6)\n    (play sine\n      :freq (* 440\n              (pow 2 (/ (at pattern clock) 12)))\n      :amp (* 0.09 level)\n      :dur 0.08\n      :pan -0.6)))",
+                    "kind": "totem",
+                    "ticks": 16
+                },
+                {
+                    "code": "(when (below)\n  (play noise\n    :freq 5000\n    :amp 0.02\n    :dur 0.03\n    :pan -0.6))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 337.5,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "figure, drifting",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -5
+                    ]
+                },
+                {
+                    "code": "(let ((level (at (list 0 1 1 1 1 1 1 1) section)))\n  (when (and together (> level 0))\n    (play sine\n      :freq (* 220\n              (pow 2\n                (/ (at pattern (+ clock phase)) 12)))\n      :amp (* 0.23 level)\n      :dur 0.22\n      :pan 0.6)\n    (play sine\n      :freq (* 440\n              (pow 2\n                (/ (at pattern (+ clock phase)) 12)))\n      :amp (* 0.09 level)\n      :dur 0.08\n      :pan 0.6)))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 562.5,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "claps",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -7
+                    ]
+                },
+                {
+                    "code": "(let ((level (at (list 0 0 0 0 1 1 0 0.8) section))\n      (hands (list 1 1 1 0 1 1 0 1 0 1 1 0)))\n  (when (and (> level 0) (zmod clock 2))\n    (when (> (at hands eighth) 0)\n      (play clap\n        :freq 1100\n        :amp (* 0.2 level)\n        :dur 0.12\n        :pan -0.4))\n    (when (> (at hands (+ eighth phase)) 0)\n      (play clap\n        :freq 1700\n        :amp (* 0.2 level)\n        :dur 0.12\n        :pan 0.4))))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 787.5,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "chimes",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -7
+                    ]
+                },
+                {
+                    "asleep": true,
+                    "code": "(let ((line (list 0 2 4 2 1 3)))\n  (when (zmod clock 4)\n    (play sine\n      :freq (* 440\n              (pow 2\n                (/\n                  (at chord\n                    (+ 3\n                      (mod\n                        (/\n                          (- clock (mod clock 4))\n                          4)\n                        3)))\n                  12)))\n      :amp 0.08\n      :dur 0.5\n      :pan 0.5))\n  (when (= (mod clock 1024) 1023)\n    (park self)))",
+                    "kind": "totem",
+                    "pulley": 2,
+                    "ticks": 16
+                }
+            ],
+            "x": 1012.5,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": false,
+            "stack": [
+                {
+                    "code": "(list 0 1 2 3 2 1)",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 1190,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": false,
+            "stack": [
+                {
+                    "code": "(list 0 2 1 3 2 4)",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 1312,
+            "y": 0
+        }
+    ]
+}

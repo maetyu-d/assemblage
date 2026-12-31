@@ -1,0 +1,83 @@
+{
+    "bpm": 116,
+    "schema": 5,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "code": "(when (< (mod (* clock 3) 8) 3)\n  (play kick :amp 0.7))",
+                    "kind": "totem",
+                    "ticks": 8
+                },
+                {
+                    "a": 8,
+                    "b": 1,
+                    "c": 1,
+                    "does": "striker",
+                    "kind": "gear"
+                },
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        12,
+                        7,
+                        5,
+                        10,
+                        3,
+                        7,
+                        -2
+                    ]
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "22222222",
+                    "pitch": 0,
+                    "pulley": 1,
+                    "ring": 0.3,
+                    "sound": "sine"
+                },
+                {
+                    "kind": "landing"
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "1010101010101010",
+                    "pitch": 0,
+                    "ring": 0.05,
+                    "sound": "hat"
+                }
+            ],
+            "x": -110,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "a": 2,
+                    "b": 1,
+                    "c": 1,
+                    "does": "ratio",
+                    "kind": "gear"
+                },
+                {
+                    "code": "(when (heard)\n  (play pulse :amp 0.05 :dur 0.06\n    :freq (rand 660 1320)))",
+                    "hears": [
+                        1
+                    ],
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 150,
+            "y": 0
+        }
+    ]
+}

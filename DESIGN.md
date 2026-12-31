@@ -22,6 +22,8 @@ A turning is a mechanism. Nothing is written on it. The program is the machine, 
 | Shape | is free, and silent | is the sound |
 | Time moves | in ticks | continuously |
 
+The two are no longer kept apart. A totem can stand in a stack of turned parts as one more part, turned and bent by what holds it up, and bending what stands on it. See [Totems are parts too](#totems-are-parts-too).
+
 ## The one rule
 
 **A part is moved by what holds it up.**
@@ -43,7 +45,7 @@ Six kinds of part, a foot, a belt, and a frame to cast copies in.
 | **Landing** | Starts a new storey, free of what is below | A wide orange slab with the storey's number on it |
 | **Yoke** | Passes everything on three ways: up, and out along two arms | An orange hub with two arms, each ending in a cup |
 | **Foot** | Turns. A brake stops it | A block with a step, in the material of the first drum it turns |
-| **Belt** | Turns another sculpture's foot, as if that sculpture stood on the part the belt comes from | An olive strap with stitches |
+| **Belt** | Turns another sculpture's foot, as if that sculpture stood on the part the belt comes from | An olive strap with stitches, which runs in the ground |
 
 ### Gears bend time
 
@@ -65,7 +67,7 @@ Gears compose by stacking, and the arithmetic is the arithmetic of real gear tra
 
 A clutch has steps round its rim like a cam, each in or out, and its own *a* : *b*. It is not the same as a reach cam at 0. Reach silences pegs that go on turning, so a tune comes back where it would have been. A clutch stops the tune itself, so it comes back where it left off, and slides against whatever kept going.
 
-It is decided by its own steps and nothing else. A clutch worked by a cam in another sculpture would need to know how long that cam had been in since the start, and positions here are worked out afresh from how far the floor has turned, with nothing remembered but what gates hear. That is what lets an edit take over mid-turn. A belt from above a clutch does pass its stopping on to other sculptures.
+It is decided by its own steps and nothing else. A clutch worked by a cam in another sculpture would need to know how long that cam had been in since the start, and positions here are worked out afresh from how far the floor has turned, with nothing remembered but what gates hear and what totems have rewritten. That is what lets an edit take over mid-turn. A belt from above a clutch does pass its stopping on to other sculptures.
 
 ### Strikers let notes move things
 
@@ -159,11 +161,87 @@ A belt runs from any part, or any foot, to the foot of another sculpture. That f
 - **A belt belongs to its part.** Move the part and the belt goes with it. Take the part away, or stack it on the sculpture it drives, and the belt comes off, leaving that foot to the floor.
 - The belt is one to one whatever the size of its wheels. Gears bend time; belts only carry it. A lift is carried as pitch, but the belted sculpture's foot stays on the ground.
 
+### Totems are parts too
+
+A totem can stand in a stack. It is the seventh kind of part: a block with code carved on it, written and painted as Totems does it, and drawn flat like everything else here. The one rule holds for it as for any other part, and that is how the two ways of thinking meet.
+
+![Carved and turned: a tune written as a totem, riding a lift cam, with a kick below and hats above](docs/img/carved-and-turned.png)
+
+**What holds a totem up moves it.** In Totems, `clock` counts by itself. Here it is how far the totem has been turned, sixteen ticks to the turn unless you set another number. Nothing in the code has to change for any of this:
+
+| Under the totem | What it does to the code above |
+|---|---|
+| A gear | The clock runs faster or slower. Back makes it count down, swing swings its ticks, turn sets it ahead |
+| A clutch | The clock stops, and goes on from where it was |
+| A striker | Each knock of the drum below is one tick |
+| A once gear, a landing, a belt | It comes in late, turns with the foot again, or takes its time from another sculpture |
+| A lift, reach, shine, lean, glide or tone cam | Every note it plays is bent: `:freq` raised, `:amp` scaled, `:cutoff` opened, `:pan` moved, and so on for whatever the instrument has |
+| A chance cam, a gate, a climb | Each note is thrown for, let through or not, or waits for its storey |
+
+Where the sculpture stands, left to right, is added to `:pan`, as it is for a drum.
+
+**A totem moves what it holds up.** Four words that Totems does not have do by code what a cam does by its shape: `(lift n)` in semitones, `(reach x)` from 0 to 1, `(shine x)` from 0 to 1 and `(lean x)` from -1 to 1. A drum stood on `(lift (cycle (list 0 3 7 12)))` is moved through those four notes. `share` names values for every totem the sharer holds up: up the stack, out along arms and along belts, and no further than a landing. That is the scope everything else has here, which part holds up which.
+
+**It hears and is heard.** `(heard)` and `(since)` ask after whatever the totem's ring has been dragged to, drum or totem, as a gate's ring is. With a number, `(heard 2)`, they ask after the second of them. A gate can hear a totem. `(below)` is true when the drum or totem right beneath sounds at this moment. And what a totem plays knocks a striker above it, as pegs do, so a rhythm that is worked out can step a cam that is shaped.
+
+What is not the same as in Totems:
+
+| | In Totems | As a part here |
+|---|---|---|
+| `clock` | Counts the ticks of the piece | Counts the ticks of whatever holds the totem up |
+| `heard`, `since` | Name the totem they ask after | Ask after what the ring is dragged to. A name written the Totems way is read as the first, second and so on |
+| `rotate`, `swap`, `trade`, `handover`, `wake`, `park` | Point at a piece by picking it, and can be turned off for a document | Point at it by its name. See [Totems rewrite](#totems-rewrite) |
+| Building | Blocks are dragged into slots, on totems that stand on poles | The same, between totems anywhere in the stacks. Taken off, a block is a loose totem, which can be stood on a stack as a part. Or the code is typed on the bench |
+| A block put on top of another | The one that was there is parked beside | They change places when both fit, and otherwise it is laid on the floor |
+
+Of the 38 totems in the six pieces that come with Totems, 31 can be put on a part as they are written. The other seven rewrite, or are rewritten, and need their lists given names first. With that done, all six come with Turnings, and they were played in both programs for up to 2,400 ticks: the same 32,461 notes at the same ticks, with every control the same and the place between the speakers within 0.025, but for values from `rand`, which each program draws for itself.
+
+Chance is still the same every time: `rand` gives the same numbers at the same tick, and each totem has a **throw** number for another run of them.
+
+### Totems rewrite
+
+Six words change the piece while it plays. They reach drums and cams as well as totems.
+
+| Word | What it does |
+|---|---|
+| `(rotate steps 1)` | Moves every item of a list along by one, and the last comes round to the front |
+| `(swap low high)` | Two numbers change places, in one totem or two |
+| `(trade mine (of 1 line))` | Two pieces change places, wherever they are |
+| `(handover (of 1 line) (of 2 line) 16)` | The same, called so many ticks ahead, and seen coming |
+| `(wake 1)`, `(park 1)` | Sound again, or fall silent. A part asleep goes on turning and holding up |
+
+**A name says what to change.** Any list or number that `let` or `share` gives a name to can be rewritten. In Totems the piece is picked with the pointer. Here a name does it, so that the code says all of it, typed or dragged.
+
+**The ring says where.** `(of 2 line)` is the list called `line` in the second thing that the totem's ring has been dragged to. `(of 2)` alone is the steps of a cam or the pegs of a drum. So a written list and a shaped cam can trade: that is where the two ways of building meet most closely.
+
+![Spare steps, just after the cam and the totem have traded](docs/img/spare-steps.png)
+
+**The piece as it was made is not touched.** What the totems make of it lasts from Run to Stop, so a piece goes the same way each time, and that is what is saved. **Keep What It Has Become** writes it into the piece, as one step that can be undone. **Hold** stops all rewriting and leaves everything as it stands.
+
+**The hand has the last word.** A change made by hand to something that has been rewritten starts from what is seen, and calls off any handover on its way there.
+
+**Nothing else in the stack moves.** A totem that may be given a longer list has room for the longest from the start, drawn as a dashed outline. A cam that may be given higher steps has room for those. What stands on them never shifts.
+
+- What a tick asks for is done just after that moment, so the next tick is the first to hear it. If two ask for the same thing at once, the first has it. What could not be done is said beside the totem.
+- A striker keeps its place when the drum or totem that knocks it is rewritten, parked or woken.
+- Each copy from a casting is rewritten by itself. Keeping makes them the same again.
+- A list that uses a name from outside itself can be rotated but not traded, because the name may mean nothing where it is going.
+
 ### Drawn flat
 
-Everything is drawn in two dimensions, square on, with flat colour and no perspective or shading. A turning part cannot be shown going round in a flat picture, so its rim is rolled out across its width instead: holes, pegs, steps and teeth slide from left to right, pass the wire down the middle, go off one edge and come back on the other.
+Everything is drawn in two dimensions, square on, with flat colour, and no perspective or shading on the parts. A turning part cannot be shown going round in a flat picture, so its rim is rolled out across its width instead: holes, pegs, steps and teeth slide from left to right, pass the wire down the middle, go off one edge and come back on the other.
 
 That is clearer than a view in the round, because nothing is ever hidden round the back. Every hole of every drum and every step of every cam is in sight all the time, and what is at the wire is what is sounding.
+
+Behind them is Totems' own scene, which is flat as well: a sky in one gradient, a sun and a moon, two ranges of stepped mesas, and ground in three beds that rises to meet each foot. Shadows are the outlines of the parts slanted along the ground. The hour follows how loud a beat is, by the same sums as in Totems. The land is as wide as the foot and not as what stands on it, so that nothing in it moves when a part rides or reaches. Words beside the parts are on dark plates, so they read at any hour.
+
+### Near and far
+
+A piece of eleven stacks does not fit a window at a size that can be read, so there are two ways of seeing it. From far out it is a row of stacks, and what matters is which is which and which is sounding: each has a name under its foot, and is outlined as it sounds. Near in it is parts, and what matters is what is written on them. Names and words are laid on the screen and not on the floor, so they are always one size, and no two are ever laid over each other. One that has no room is left out.
+
+Belts run in the ground, as the roots between totems do in Totems. In the air they crossed every stack on their way. Each driver has a depth of its own, so that two runs can be told apart.
+
+The bench is there only while something is selected. It opens over the foot of the floor, so nothing moves when it does, except that what it would have hidden is brought up from under it.
 
 ### Colours are Totems' colours
 
@@ -184,6 +262,8 @@ A colour means here what it means in Totems, whose carved panels are painted by 
 | The material | The sound a totem makes, or marble for none | Drums, and the foot, which takes the first sound of its sculpture |
 
 So a cam has two colours. The band says that it is a list, and the steps say what kind of number is in it, standing out of it as the ridges stand out of a totem. A foot is a shade darker than its material, so that it does not run together with a drum on it, as Totems does with one panel inside another of its colour. Totems' brown and cream have no part of their own here: `play` is the wire, and nothing edits itself.
+
+A totem standing here is painted exactly so, panel by panel and piece by piece, so the carved parts and the turned parts beside them are read by the same colours.
 
 Cams of the same colours are told apart by their shape, as they always were: columns, blocks, tiles, arrows, or blocks either side of a line, which is yellow for a tone and cream for a glide.
 
@@ -253,25 +333,33 @@ The same SuperCollider audio as Totems, not a likeness of it.
 
 A desktop application in C++20 and Qt 6, like Totems: `build/dev/Turnings.app`.
 
-- All six kinds of part, castings, all eleven gears and eight cams, yokes inside yokes up to twelve deep.
+- All seven kinds of part, castings, all eleven gears and eight cams, yokes inside yokes up to twelve deep.
+- Totems as parts: the Totems language, with the words that rewrite, and with `lift`, `reach`, `shine` and `lean` added. Code is typed on the bench and carved as soon as it can be read; until then the totem goes on as it was, and what is wrong is said beside it. Numbers are dragged on the totem.
+- Blocks: dragged along a totem, between totems and to and from the floor, copied, swapped, thrown away, and chosen from a list of what fits. An empty place is carved as one, and the totem plays its last whole version meanwhile.
 - The floor: drag from the rack, stack, slip between, plug into arms, lift out with or without what is above, copy with Alt, put back on the rack to discard. Pegs by clicking holes. Drums reshaped by dragging their edges.
-- Belts: pulled from a ring beside the selected part to another foot, moved or taken off by dragging the belt itself. Files with belts are marked schema 2, and those with storeys, strikers or drums with controls of their own schema 3, and those with chance, gates, anything that happens once or the finer values schema 4, so an earlier build refuses them rather than playing them wrongly.
+- Belts: pulled from a ring beside the selected part to another foot, moved or taken off by dragging the belt itself. Files with belts are marked schema 2, and those with storeys, strikers or drums with controls of their own schema 3, and those with chance, gates, anything that happens once or the finer values schema 4, and those with totems schema 5, so an earlier build refuses them rather than playing them wrongly.
+- The view: names under the stacks, zoom buttons, a map of the floor, and coming near a stack by double-clicking it.
 - Gates: pulled from a ring at their right to any drum, or chosen from a list on the bench.
 - The bench: the selected part's rim rolled out flat, with every hole or step at once, and its numbers, with every control its instrument has.
-- Run, stop, tempo while playing, panic, undo and redo, save and open, a silent simulation when SuperCollider is missing.
-- Seventeen pieces: *First turn*, *Phase*, *Five against eight*, *Clockwork*, *Conductor*, *Catch and release*, *Round*, *Storeys*, *Slides*, *Wheels*, *Sway*, *Knock on*, *Squelch*, *Loose change*, *Question and answer*, *There and gone* and *Nineteen*.
+- Run, stop, a count of turns and beats, tempo while playing, panic, undo and redo, save and open, a silent simulation when SuperCollider is missing.
+- Rewriting: lists, steps, pegs and whole parts changed by totems as they play, shown on the floor and the bench, held or kept from the Edit menu.
+- One list of what can be done (`src/ui/actions.cpp`), read by the right button and the keys, as in Totems: new totems and parts where the floor is clicked, stacking from the menu, and picking up with single clicks. Blocks can be selected, typed over and placed with the keys alone (`src/ui/keys.cpp`): Tab goes from totem to totem, so the bench is reached with Enter or E.
+- Twenty-eight pieces: *First turn*, *Phase*, *Five against eight*, *Clockwork*, *Conductor*, *Catch and release*, *Round*, *Storeys*, *Slides*, *Wheels*, *Sway*, *Knock on*, *Squelch*, *Loose change*, *Question and answer*, *There and gone*, *Nineteen*, and five that mix the two kinds of part, *Carved and turned*, *Knock code*, *One root*, *Spare steps* and *Changing hands*, and the six that come with Totems: *First gesture*, *Computed controls*, *Rotating list*, *Acid*, *Electropop* and *Arpeggios in phase*.
+- The sky, the land and the shadows from Totems, with the hour following the music.
 
 Checked on this Mac (Apple Silicon, macOS 26.4, Qt 6.8.3, SuperCollider 3.14.1):
 
 | Check | Result |
 |---|---|
-| The mechanism: 57 tests of gears, clutches, cams, chance, gates, storeys, arms, belts, castings, instrument controls, shape-to-sound, editing and saving | Pass |
-| The window: 27 tests making the gestures with real mouse events, offscreen | Pass |
+| The mechanism: 74 tests of gears, clutches, cams, chance, gates, storeys, arms, belts, castings, totems, moving blocks, rewriting, instrument controls, shape-to-sound, editing and saving | Pass |
+| The window: 43 tests making the gestures with real mouse events, offscreen. One drags blocks at random 400 times, and no form is ever lost | Pass |
 | The real server: boots scsynth, loads the nine SynthDefs, plays every instrument, confirms notes started, stops with nothing left, panics. Once with the player alone and once driven by the window | Pass, with the output sent to BlackHole so it was silent |
-| Each piece rendered offline through scsynth with the live encoding | Sound present, peaks 0.10 to 0.55, nothing at the limiter |
+| Each piece rendered offline through scsynth with the live encoding | Sound present, peaks 0.10 to 0.57, and 0.03 to 0.90 for the six from Totems. Nothing at the limiter |
 
 Not checked: nobody has listened to it through loudspeakers yet, so the balance of the pieces is by the numbers only. Windows and Intel Macs are untried. The window has been drawn and driven offscreen but not used by hand.
 
 ## What comes next
 
-Everything that was on this list has been built. The one thing that Totems can do in music and this cannot is rebuild itself while it plays, with `swap`, `trade` and `handover`. That has been left out by choice.
+Everything that was on this list has been built, the words that rewrite among them.
+
+The six pieces that come with Totems have been brought over as pieces here. A file of your own from Totems cannot be opened: each of its totems would have to be put on a part by hand, pole by pole.

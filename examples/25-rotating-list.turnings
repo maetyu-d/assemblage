@@ -1,0 +1,42 @@
+{
+    "bpm": 120,
+    "schema": 5,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "code": "(let ((line (list 400 900 1800)))\n  (play pulse :cutoff (at line 0) :dur 0.08)\n  (rotate line 1))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 0,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -2
+                    ]
+                },
+                {
+                    "asleep": true,
+                    "code": "(when (zmod clock 4)\n  (play sine :freq 110 :amp 0.1 :dur 0.3))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 225,
+            "y": 0
+        }
+    ]
+}

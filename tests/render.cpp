@@ -36,9 +36,11 @@ int main(int argc, char **argv) {
     int node = 1000, count = 0;
     std::vector<Note> found;
     Ears ears;
+    Rewriter rewriter;
+    rewriter.follow(std::make_shared<const Document>(*doc));
     for (double t = 0; t < turns; t += step) {
         found.clear();
-        notes(*doc, t, t + step, t == 0, reg, &found, &ears);
+        perform(rewriter, t, t + step, t == 0, reg, &found, &ears);
         for (const Note &n : found) { add(0.1 + (t + n.when * step) * perTurn, {encodeVoice(n.event, node++)}); ++count; }
     }
     add(0.1 + turns * perTurn + 1.5, {osc::encode({QStringLiteral("/n_free"), {100}})});     // scsynth 3.14.1 crashes on exit with live synths

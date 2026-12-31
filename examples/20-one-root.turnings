@@ -1,0 +1,72 @@
+{
+    "bpm": 100,
+    "schema": 5,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "code": "(share ((root (cycle (list 110 110 147 98)))\n        (steps (list 1 1.5 2 1.5 1.25 2 3 2))))",
+                    "kind": "totem",
+                    "pulley": 1,
+                    "ticks": 1
+                },
+                {
+                    "kind": "yoke",
+                    "left": [
+                        {
+                            "code": "(when (zmod clock 2)\n  (play sine :amp 0.14 :dur 0.2\n    :freq (* root 2 (at steps (/ clock 2)))))",
+                            "kind": "totem",
+                            "ticks": 16
+                        }
+                    ],
+                    "right": [
+                        {
+                            "a": 3,
+                            "b": 4,
+                            "c": 1,
+                            "does": "ratio",
+                            "kind": "gear"
+                        },
+                        {
+                            "code": "(when (zmod clock 4)\n  (play pulse :amp 0.07 :dur 0.3 :cutoff 1400\n    :freq (* root 4 (at steps (/ clock 4)))))",
+                            "kind": "totem",
+                            "ticks": 16
+                        }
+                    ]
+                }
+            ],
+            "x": -170,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "2000002020000000",
+                    "pitch": 0,
+                    "ring": 0.35,
+                    "sound": "kick"
+                },
+                {
+                    "code": "(when (zmod clock 16)\n  (play pad :amp 0.2 :dur 2 :freq root))",
+                    "kind": "totem",
+                    "ticks": 16
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "0010001000100010",
+                    "pitch": 0,
+                    "ring": 0.05,
+                    "sound": "hat"
+                }
+            ],
+            "x": 190,
+            "y": 0
+        }
+    ]
+}

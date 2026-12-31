@@ -1,4 +1,5 @@
 #include "core/examples.h"
+#include "core/ported.h"
 
 namespace turnings {
 
@@ -86,6 +87,8 @@ Part yoke(Stack left, Stack right) {
     p.right = std::move(right);
     return p;
 }
+
+Part carved(const QString &code, int ticks) { return makeTotem(code, ticks); }
 
 Part casting(int mould, Stack inside) { return makeCast(mould, std::move(inside)); }
 
@@ -419,8 +422,115 @@ static Document nineteen() {
     return d;
 }
 
+// Both kinds of part in one stack. The tune is written, as a totem; the cam under it moves it from turn to turn, and it rides
+// the lift as a drum would. Across the floor a totem does a cam's work, by a line of code, for the acid drum that stands on it,
+// and another claps half a beat after each kick it hears.
+static Document carvedAndTurned() {
+    Document d;
+    d.bpm = 108;
+    const PartId left = add(d, -150, {
+        drum(QStringLiteral("kick"), QStringLiteral("3000200030002000")),
+        cam(CamKind::Lift, {0, 0, 5, 3}, 1, 4),
+        carved(QStringLiteral("(when (zmod clock 2)\n  (play pulse :amp 0.1 :dur 0.14\n    :freq (at (list 220 262 330 392 330 262) (/ clock 2))))")),
+        drum(QStringLiteral("hat"), QStringLiteral("0010001000100011")),
+    });
+    const PartId right = add(d, 150, {
+        carved(QStringLiteral("(lift (cycle (list 0 0 7 5)))"), 1),
+        drum(QStringLiteral("acid"), QStringLiteral("2002002020020020"), -12, 0.16),
+        carved(QStringLiteral("(when (= (since) 2)\n  (play clap :amp 0.22))")),
+    });
+    d.hear(d.sculpture(right)->stack[2].id, d.sculpture(left)->stack[0].id);
+    return d;
+}
+
+// A rhythm that is worked out, three in every eight, knocks a striker: each note the totem plays moves the cam and the drum above
+// it one notch on. So code says when, and the cam says which note. The hats above the landing are free of all that.
+static Document knockCode() {
+    Document d;
+    d.bpm = 116;
+    const PartId s = add(d, -110, {
+        carved(QStringLiteral("(when (< (mod (* clock 3) 8) 3)\n  (play kick :amp 0.7))"), 8),
+        gear(GearKind::Strike, 8),
+        cam(CamKind::Lift, {0, 12, 7, 5, 10, 3, 7, -2}),
+        drum(QStringLiteral("sine"), QStringLiteral("22222222"), 0, 0.3),
+        makeLanding(),
+        drum(QStringLiteral("hat"), QStringLiteral("1010101010101010")),
+    });
+    const PartId echo = add(d, 150, {
+        gear(GearKind::Ratio, 2, 1),
+        carved(QStringLiteral("(when (heard)\n  (play pulse :amp 0.05 :dur 0.06\n    :freq (rand 660 1320)))")),
+    });
+    d.hear(d.sculpture(echo)->stack[1].id, d.sculpture(s)->stack[3].id);
+    return d;
+}
+
+// One totem at the bottom names a root and a set of steps, and everything it holds up plays by them: two totems out on the arms
+// of a yoke, one of them slowed by a gear, and a third on another sculpture, which a belt brings the names to with the turning.
+static Document oneRoot() {
+    Document d;
+    d.bpm = 100;
+    const PartId lead = add(d, -170, {
+        carved(QStringLiteral("(share ((root (cycle (list 110 110 147 98)))\n        (steps (list 1 1.5 2 1.5 1.25 2 3 2))))"), 1),
+        yoke({carved(QStringLiteral("(when (zmod clock 2)\n  (play sine :amp 0.14 :dur 0.2\n    :freq (* root 2 (at steps (/ clock 2)))))"))},
+             {gear(GearKind::Ratio, 3, 4), carved(QStringLiteral("(when (zmod clock 4)\n  (play pulse :amp 0.07 :dur 0.3 :cutoff 1400\n    :freq (* root 4 (at steps (/ clock 4)))))"))}),
+    });
+    const PartId bass = add(d, 190, {
+        drum(QStringLiteral("kick"), QStringLiteral("2000002020000000")),
+        carved(QStringLiteral("(when (zmod clock 16)\n  (play pad :amp 0.2 :dur 2 :freq root))")),
+        drum(QStringLiteral("hat"), QStringLiteral("0010001000100010")),
+    });
+    d.belt(d.sculpture(lead)->stack[0].id, bass);
+    return d;
+}
+
+// A cam and a totem that makes no sound pass a set of steps between them. While one is played on the cam, the other waits on the totem, where it
+// is turned round by one each turn, so it is never quite the same when it comes back.
+static Document spareSteps() {
+    Document d;
+    d.bpm = 104;
+    const PartId s = add(d, -120, {
+        cam(CamKind::Lift, {0, 7, 5, 3, 0, 7, 10, 5}),
+        drum(QStringLiteral("sine"), QStringLiteral("2020220220202202"), 0, 0.35),
+        makeLanding(),
+        drum(QStringLiteral("kick"), QStringLiteral("2000200020002000")),
+        drum(QStringLiteral("hat"), QStringLiteral("0010001000100011")),
+    });
+    const PartId t = add(d, 170, {
+        carved(QStringLiteral("(let ((spare (list 12 7 3 -2)))\n  (when (= (mod clock 16) 7)\n    (rotate spare 1))\n  (when (= (mod clock 32) 31)\n    (trade spare (of 1))))")),
+    });
+    d.hear(d.sculpture(t)->stack[0].id, d.sculpture(s)->stack[0].id);
+    return d;
+}
+
+// The totem at the right plays nothing. It hands the bass line and the tune over to each other, called four beats ahead, turns the pegs of the hat
+// round, and wakes the clap for the end of every eight turns. The bass is eight steps long and the tune five, so they go in and out of step.
+static Document changingHands() {
+    Document d;
+    d.bpm = 118;
+    const PartId low = add(d, -290, {
+        drum(QStringLiteral("kick"), QStringLiteral("2000200020002000")),
+        carved(QStringLiteral("(let ((line (list 1 1 1.5 1 1.2 1 1.8 1)))\n  (when (zmod clock 2)\n    (play acid :amp 0.2 :dur 0.16 :cutoff 700\n      :freq (* 55 (at line (/ clock 2))))))")),
+    });
+    Part clap = drum(QStringLiteral("clap"), QStringLiteral("0000200000002002"));
+    clap.asleep = true;
+    const PartId high = add(d, 10, {
+        drum(QStringLiteral("hat"), QStringLiteral("1010110101101011")),
+        clap,
+        carved(QStringLiteral("(let ((line (list 2 1.5 1.2 1.8 1.5)))\n  (when (zmod clock 2)\n    (play sine :amp 0.13 :dur 0.2\n      :freq (* 220 (at line (/ clock 2))))))")),
+    });
+    const PartId chief = add(d, 290, {
+        carved(QStringLiteral("(when (= (mod clock 64) 48)\n  (handover (of 1 line) (of 2 line) 16))\n(when (= (mod clock 16) 15)\n  (rotate (of 3) 3))\n(when (= (mod clock 128) 95) (wake 4))\n(when (= (mod clock 128) 127) (park 4))")),
+    });
+    const PartId me = d.sculpture(chief)->stack[0].id;
+    d.hear(me, d.sculpture(low)->stack[1].id);
+    d.hear(me, d.sculpture(high)->stack[2].id);
+    d.hear(me, d.sculpture(high)->stack[0].id);
+    d.hear(me, d.sculpture(high)->stack[1].id);
+    return d;
+}
+
 const QList<Example> &examples() {
-    static const QList<Example> all = {
+    static const QList<Example> all = QList<Example>{
         {"first-turn", "First turn", firstTurn},
         {"phase", "Phase", phase},
         {"five-against-eight", "Five against eight", fiveAgainstEight},
@@ -438,7 +548,12 @@ const QList<Example> &examples() {
         {"question-and-answer", "Question and answer", questionAndAnswer},
         {"there-and-gone", "There and gone", thereAndGone},
         {"nineteen", "Nineteen", nineteen},
-    };
+        {"carved-and-turned", "Carved and turned", carvedAndTurned},
+        {"knock-code", "Knock code", knockCode},
+        {"one-root", "One root", oneRoot},
+        {"spare-steps", "Spare steps", spareSteps},
+        {"changing-hands", "Changing hands", changingHands},
+    } + portedPieces();
     return all;
 }
 

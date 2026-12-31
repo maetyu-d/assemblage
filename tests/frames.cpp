@@ -1,4 +1,7 @@
-// Measures how smoothly the window draws while a piece runs silently: frames PIECE [seconds]
+// Measures how smoothly the window draws while a piece runs silently: frames PIECE [seconds] [OUT.png] [block]
+// NEAR=N in the environment comes near its Nth stack first, with the map open.
+// FLIP=1 sees everything front on.
+// With block, a block is held in the hand all the while, over a totem with 1,800 letters of code.
 // Prints how many times a second the floor was painted, how even the gaps were, and what each painting cost.
 #include "ui/window.h"
 #include <QApplication>
@@ -25,9 +28,34 @@ int main(int argc, char **argv) {
     if (!piece.endsWith(QStringLiteral(".turnings"))) w.openExample(piece);
     else if (!w.openFile(piece)) return 1;
     QTest::qWait(500);
+    if (qEnvironmentVariableIsSet("FLIP")) w.canvas->faceSelected();             // everything front on, if any of it was not
+    PartId longOne = 0;
+    if (argc > 4) w.canvas->edit([&](Document &d) {
+        QString code;
+        for (int i = 0; i < 20; ++i) code += QStringLiteral("(when (zmod clock 4) (play sine :freq (at (list 220 330 440 550) (/ clock 2)) :amp 0.1))\n");
+        Part p = makeTotem(code);
+        p.id = longOne = d.fresh();
+        return d.stand({p}, 500, 0, false) != 0;
+    });
     w.play();
     if (!QTest::qWaitFor([&] { return w.running(); }, 3000)) return 1;
     QTest::qWait(500);
+    QTimer hand;
+    int step = 0;
+    if (longOne) {
+        w.canvas->select(longOne);
+        w.canvas->fit();
+        QTest::qWait(300);
+        const QPoint at = w.canvas->blockAt(longOne, QStringLiteral("(zmod clock 4)")).toPoint();
+        QTest::mousePress(w.canvas, Qt::LeftButton, {}, at);
+        QTest::mouseMove(w.canvas, at + QPoint(9, 0));
+        QObject::connect(&hand, &QTimer::timeout, w.canvas, [&, at] { ++step; QTest::mouseMove(w.canvas, at + QPoint(step % 9, std::abs(step * 3 % 700 - 350))); });
+        hand.start(8);
+    }
+    if (qEnvironmentVariableIsSet("NEAR")) {                      // come near its Nth stack
+        w.canvas->select(w.canvas->document().sculptures.at(size_t(qEnvironmentVariableIntValue("NEAR"))).id);
+        w.canvas->frameSelected();
+    }
     Watch watch;
     watch.clock.start();
     w.canvas->installEventFilter(&watch);

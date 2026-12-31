@@ -1,4 +1,5 @@
 #include "ui/solid.h"
+#include <QVarLengthArray>
 #include <cmath>
 #include <numbers>
 
@@ -46,6 +47,7 @@ QColor colourOf(const Part &p) {
     case Kind::Cam: return p.cam == CamKind::Climb ? paint::logic : p.cam == CamKind::Chance ? paint::arithmetic : paint::lists;
     case Kind::Gear: return isClutch(p) ? paint::logic : isStriker(p) ? paint::others : isDice(p) ? paint::arithmetic : paint::rhythm;
     case Kind::Gate: return paint::logic;
+    case Kind::Totem: return QColor::fromRgb(materialOf(p).colour);
     case Kind::Yoke: case Kind::Landing: case Kind::Cast: return paint::structure;
     }
     return paint::steel;
@@ -93,6 +95,7 @@ QString label(const Part &p) {
         return words.join(QStringLiteral(" · "));
     }
     if (p.kind == Kind::Drum) return toneText(p);
+    if (p.kind == Kind::Totem) return p.a == 16 ? QString() : p.a == 1 ? QStringLiteral("1 tick a turn") : QStringLiteral("%1 ticks a turn").arg(p.a);
     if (p.kind != Kind::Gear) return {};
     switch (p.gear) {
     case GearKind::Ratio: return QStringLiteral("%1 : %2").arg(p.a).arg(p.b);
@@ -152,6 +155,9 @@ static QString plainly(const Part &p) {
         if (p.hears.isEmpty()) return QStringLiteral("Gate. Lets notes above through by what another drum has just done. Click it, then drag from the ring at its right to a drum");
         return QStringLiteral("Gate. Notes above get through %1 a drum it hears %2").arg(p.unless ? QStringLiteral("unless") : QStringLiteral("only when"),
             p.a ? QStringLiteral("has sounded in the last %1/%2 of a turn").arg(p.a).arg(p.b) : QStringLiteral("sounds at the same moment"));
+    case Kind::Totem:
+        return QStringLiteral("Totem. Code, carved. Its clock is how far it has been turned, %1 ticks to the turn, so gears below change its time and cams below bend its notes. "
+                              "With lift, reach, shine and lean it bends what stands on it").arg(p.a);
     case Kind::Landing: return QStringLiteral("Landing. Starts a new storey: what stands on it turns with the foot again, untouched by the gears and cams below. A climb cam below is kept");
     case Kind::Cast:
         if (p.left.empty()) return QStringLiteral("Casting. Frames a part and everything on it, so that copies of it all change together");
@@ -489,6 +495,212 @@ static void drawGate(QPainter &p, const Placed &pl, QPointF axis, const Look &lo
     for (int i = -2; i <= 2; ++i) p.drawLine(QPointF(axis.x() + i * half * 0.4, way.top() + 1), QPointF(axis.x() + i * half * 0.4, way.bottom() - 1));
 }
 
+// ---- Totems: code, carved, as flat as everything else. A panel is painted by what its word does, and the pieces in it by what kind
+// of value they are, as in Totems. A list of numbers is ridges right across, each standing out as far as it is large.
+
+static const QFont &carvedFont(bool small) {
+    static const auto make = [](int px) { QFont f(QStringLiteral("Menlo")); f.setStyleHint(QFont::Monospace); f.setPixelSize(px); return f; };
+    static const QFont big = make(10), little = make(8);
+    return small ? little : big;
+}
+
+QColor panelColour(const totem::Node &n) {
+    const QString c = totem::categoryOf(n);
+    return c == u"Rhythm" ? paint::rhythm : c == u"Logic" ? paint::logic : c == u"Arithmetic" ? paint::arithmetic : c == u"Lists" ? paint::lists : c == u"Sound" ? paint::sound : c == u"Others" ? paint::others : c == u"Edits" ? paint::edits : paint::structure;
+}
+
+static QColor pieceOf(const totem::Node &n) {
+    switch (n.tag) {
+    case totem::Tag::Instrument: case totem::Tag::Control: return paint::control;
+    case totem::Tag::Number: return totem::isIntegerLexeme(n.value) ? paint::whole : paint::decimal;
+    default: return paint::name;
+    }
+}
+
+// The face of a totem, from its top left. All of it, or only what stays as it is, or only what is changing at this moment: what plays, with all that is
+// inside it, the item being read, and the cells that count.
+enum class Carving { All, Still, Live };
+static void drawFace(QPainter &p, const totem::Carved &c, const Look &look, const QRectF &seen, bool playing, bool words, bool plain, Carving which) {
+    using namespace totem;
+    const auto count = qsizetype(c.boxes.size());
+    QVarLengthArray<QColor, 96> paints(count);
+    QVarLengthArray<bool, 96> inner(count), live(count);
+    if (plain) p.setRenderHint(QPainter::Antialiasing, false);
+    p.setFont(carvedFont(false));
+    for (qsizetype i = 0; i < count; ++i) {
+        const Box &b = c.boxes[size_t(i)];
+        const Node &n = c.nodes[size_t(b.node)];
+        const float played = which != Carving::Still && b.face && playing ? look.flash.value(b.node) : 0;
+        inner[i] = false;
+        live[i] = played > 0 || (b.parent >= 0 && live[b.parent]);
+        if (b.style == Box::Ridge || !b.rect.intersects(seen)) continue;
+        const bool draw = which != Carving::Live || live[i];
+        if (n.tag == Tag::Hole) {                   // an empty place
+            paints[i] = paint::wall;
+            if (!draw) continue;
+            const QRectF r = b.rect.adjusted(2, 2, -2, -2);
+            p.setBrush(paint::wall);
+            p.setPen(words ? QPen(paint::ink, 0.9, Qt::DashLine) : QPen(Qt::NoPen));
+            p.drawRect(r);
+            if (words) {
+                p.setPen(QPen(paint::ink, 1.1));
+                const QPointF m = r.center();
+                p.drawLine(m - QPointF(2.6, 0), m + QPointF(2.6, 0));
+                p.drawLine(m - QPointF(0, 2.6), m + QPointF(0, 2.6));
+            }
+            continue;
+        }
+        QColor colour;
+        if (b.style == Box::Panel) {
+            colour = panelColour(n);
+            int up = b.parent;                      // one inside another of its own kind is a shade darker
+            while (up >= 0 && c.boxes[size_t(up)].style != Box::Panel) up = c.boxes[size_t(up)].parent;
+            if (up >= 0 && panelColour(c.nodes[size_t(c.boxes[size_t(up)].node)]) == colour && !inner[up]) { inner[i] = true; colour = lit(colour, 0.8); }
+        } else if (b.style == Box::Row) colour = n.tag == Tag::Control ? paint::control : paint::name;
+        else colour = pieceOf(n);
+        paints[i] = colour;
+        if (!draw) continue;
+        if (played > 0) colour = lit(colour, 1 + 0.5 * played);
+        const QRectF r = b.style == Box::Atom ? b.rect.adjusted(0.8, 1.2, -0.8, -1.2) : b.rect;
+        if (words && plain) {                       // its edge, and what is inside it: many times quicker than a line round it
+            p.fillRect(r.adjusted(-0.35, -0.35, 0.35, 0.35), lit(colour, 0.62));
+            p.fillRect(r.adjusted(0.35, 0.35, -0.35, -0.35), colour);
+        } else if (words) {
+            p.setPen(QPen(lit(colour, 0.62), 0.7));
+            p.setBrush(colour);
+            p.drawRect(r);
+        } else p.fillRect(r, colour);               // far off, an edge is less than can be seen, and costs most of the drawing
+        if (words) {
+            p.setPen(inkOn(colour));
+            p.drawText(QPointF(b.header.left() + face::pad, b.header.top() + 10), b.text);
+        }
+        if (b.face && (words || played > 0)) {      // it sounds: a face, whose eyes open as it plays
+            const double eye = 2.1 + 1.2 * played, y = b.header.center().y();
+            p.setRenderHint(QPainter::Antialiasing, true);
+            for (const double x : {b.header.right() - 14, b.header.right() - 6}) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(played > 0 ? QColor(Qt::white) : paint::peg);
+                p.drawEllipse(QPointF(x, y), eye, eye);
+                p.setBrush(paint::ink);
+                p.drawEllipse(QPointF(x, y), 0.9, 0.9);
+            }
+            p.setRenderHint(QPainter::Antialiasing, !plain);
+        }
+    }
+    // Ridges, and the cells that count. The one being read at this tick is lit.
+    p.setFont(carvedFont(true));
+    int nth = 0, list = -1;
+    for (qsizetype i = 0; i < count; ++i) {
+        const Box &b = c.boxes[size_t(i)];
+        const Node &n = c.nodes[size_t(b.node)];
+        if (b.style == Box::Ridge) {
+            nth = n.parent == list ? nth + 1 : 0;
+            list = n.parent;
+            if (!b.rect.intersects(seen)) continue;
+            const int items = int(c.nodes[size_t(list)].kids.size());
+            const bool read = which != Carving::Still && (b.stepped ? nth == int(((look.tick % items) + items) % items) : playing && look.read.value(list, -1) == nth);
+            if (which == Carving::Live && !read && !live[i]) continue;
+            const QColor colour = read ? hot(pieceOf(n)) : pieceOf(n);
+            const QRectF r = b.rect.adjusted(0, 0.5, 0, -0.5);
+            if (words) {
+                if (plain) {
+                    p.fillRect(r.adjusted(-0.35, -0.35, 0.35, 0.35), lit(pieceOf(n), 0.62));
+                    p.fillRect(r.adjusted(0.35, 0.35, -0.35, -0.35), colour);
+                } else {
+                    p.setPen(QPen(lit(pieceOf(n), 0.62), 0.7));
+                    p.setBrush(colour);
+                    p.drawRect(r);
+                }
+                p.setPen(inkOn(colour));
+                p.drawText(b.rect, Qt::AlignCenter, b.text);
+            } else p.fillRect(r, colour);
+        } else if (which != Carving::Still && b.cells > 0 && b.style == Box::Panel && b.header.intersects(seen)) {
+            const double w = (b.header.width() - 2) / b.cells;
+            const int now = int(((look.tick % b.cells) + b.cells) % b.cells);
+            for (int k = 0; k < b.cells; ++k)
+                p.fillRect(QRectF(b.header.left() + 1 + k * w + 0.3, b.header.bottom() - 2.2, w - 0.6, 2.2), k == now ? QColor(Qt::white) : b.beat && k == 0 ? paint::ink : lit(paints[i], 0.62));
+        }
+    }
+}
+
+// A face near enough to read is hundreds of blocks, each with its word, and all but a few of them stay as they are from frame to frame. So a picture of
+// it is kept, for as long as it is drawn at the same size. Null when there is none, and it has to be drawn.
+static const QImage *facePicture(const totem::CarvedPtr &c, double scale, double dpr, const QRectF &all) {
+    struct Kept { totem::CarvedPtr of; QImage image; quint64 used = 0; };
+    static QHash<const totem::Carved *, Kept> kept;
+    static double at = 0;
+    static quint64 clock = 0;
+    static qsizetype bytes = 0;
+    if (scale * dpr != at) {                        // on its way nearer or further: not worth a picture until it stays
+        at = scale * dpr;
+        kept.clear();
+        bytes = 0;
+        return nullptr;
+    }
+    const QSize size(int(std::ceil(all.width() * at)) + 1, int(std::ceil(all.height() * at)) + 1);
+    constexpr qsizetype most = 160 << 20;
+    if (qsizetype(size.width()) * size.height() * 4 > most / 4) return nullptr;
+    auto it = kept.find(c.get());
+    if (it == kept.end()) {
+        while (!kept.isEmpty() && bytes + qsizetype(size.width()) * size.height() * 4 > most) {
+            const auto old = std::min_element(kept.begin(), kept.end(), [](const Kept &a, const Kept &b) { return a.used < b.used; });
+            bytes -= old->image.sizeInBytes();
+            kept.erase(old);
+        }
+        QImage image(size, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter p(&image);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.scale(at, at);
+        p.translate(-all.topLeft());
+        drawFace(p, *c, {}, all, false, true, true, Carving::Still);
+        p.end();
+        image.setDevicePixelRatio(dpr);
+        bytes += image.sizeInBytes();
+        it = kept.insert(c.get(), {c, image, 0});
+    }
+    it->used = ++clock;
+    return &it->image;
+}
+
+static void drawTotem(QPainter &p, const Placed &pl, QPointF axis, const Look &look) {
+    using namespace totem;
+    const Part &t = *pl.part;
+    const CarvedPtr c = carve(t.face());
+    const bool playing = t.draft.isEmpty();         // what sounds is what is seen
+    const QColor body = lit(colourOf(t), 0.86 + 0.28 * std::clamp(pl.flow.shine, 0.0, 1.0) + 0.25 * look.struck);
+    const QRectF block = slab(axis, 0, pl.h, pl.r);
+    flat(p, block, body);
+    // Its collar: a mark for each tick, sliding past the wire as whatever holds it up turns it.
+    ticks(p, QRectF(block.left(), block.bottom() - face::margin, block.width(), face::margin), look.own, t.a, lit(body, 0.5), 1.0);
+    if (!c->readable()) {                           // it cannot be read: a blank block, struck through
+        p.setPen(QPen(lit(body, 0.6), 1.2));
+        p.drawLine(block.topLeft() + QPointF(4, 4), block.bottomRight() - QPointF(4, 6));
+        return;
+    }
+    const double scale = p.worldTransform().m11();
+    const bool words = scale >= 0.6;                // too small to read, and the colours say it
+    const bool plain = !look.fine && pl.travel <= 0;        // it stands still, so its edges need no smoothing. drawPart puts this back
+    p.translate(axis.x(), axis.y() - pl.h);
+    // A long one is mostly off the screen when it is near enough to read, and what is not seen is not drawn.
+    const QRectF seen = p.device() ? p.worldTransform().inverted().mapRect(QRectF(0, 0, p.device()->width(), p.device()->height())).adjusted(-2, -2, 2, 2) : QRectF(-1e6, -1e6, 2e6, 2e6);
+    const QRectF all(-pl.r - c->overhang - 1, -1, 2 * (pl.r + c->overhang + 1), pl.h + 2);
+    if (!all.intersects(seen)) return;
+    if (words && plain && p.device() && look.still == false) {
+        const double dpr = p.device()->devicePixelRatio();
+        if (const QImage *kept = facePicture(c, scale, dpr, all)) {
+            const QTransform way = p.worldTransform();
+            const QPointF at = way.map(all.topLeft());
+            p.resetTransform();
+            p.drawImage(QPointF(std::round(at.x() * dpr) / dpr, std::round(at.y() * dpr) / dpr), *kept);
+            p.setWorldTransform(way);
+            drawFace(p, *c, look, seen, playing, true, true, Carving::Live);
+            return;
+        }
+    }
+    drawFace(p, *c, look, seen, playing, words, plain, Carving::All);
+}
+
 // ---- Round: the same parts as circles that turn face on. The wire comes down to the middle, so its place on a rim is the top,
 // and what goes past the wire goes from left to right as it does when the rim is rolled out.
 
@@ -498,30 +710,72 @@ static QPointF onFace(QPointF c, double a, double r) {
 }
 
 static void disc(QPainter &p, QPointF c, double r, const QColor &colour) {
-    p.setPen(QPen(lit(colour, 0.62), 0.9));
+    // One circle on another, which is much quicker than going round the edge with a pen.
+    p.setPen(Qt::NoPen);
+    p.setBrush(lit(colour, 0.62));
+    p.drawEllipse(c, r + 0.45, r + 0.45);
     p.setBrush(colour);
-    p.drawEllipse(c, r, r);
+    p.drawEllipse(c, r - 0.45, r - 0.45);
 }
 
-// Part of a ring, from `a` turns past the top and on for `span`.
-static void wedge(QPainter &p, QPointF c, double a, double span, double r0, double r1, const QColor &colour) {
-    const auto box = [&](double r) { return QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r); };
-    p.setPen(QPen(lit(colour, 0.62), 0.8));
+// What goes round is drawn as many-sided shapes, filled, with a slightly larger dark one behind each for its edge. Curves and pens look
+// the same and take several times as long, and there can be hundreds of these on the floor, sixty times a second.
+static void filled(QPainter &p, const QPainterPath &path, const QColor &colour) {
+    if (path.isEmpty()) return;
+    p.setPen(Qt::NoPen);
     p.setBrush(colour);
-    QPainterPath path;
-    if (span > 0.9999) { path.addEllipse(c, r1, r1); path.addEllipse(c, r0, r0); }
-    else {
-        path.arcMoveTo(box(r1), 90 - 360 * a);
-        path.arcTo(box(r1), 90 - 360 * a, -360 * span);
-        path.arcTo(box(r0), 90 - 360 * (a + span), 360 * span);
-        path.closeSubpath();
-    }
     p.drawPath(path);
 }
 
-static void spokes(QPainter &p, QPointF c, double r0, double r1, double turned, int count, const QColor &colour, double width) {
-    p.setPen(QPen(colour, width, Qt::SolidLine, Qt::FlatCap));
-    for (int i = 0; i < count; ++i) p.drawLine(onFace(c, turned + double(i) / count, r0), onFace(c, turned + double(i) / count, r1));
+static void ngon(QPainterPath &path, QPointF at, double r, int sides) {
+    for (int i = 0; i < sides; ++i) { const QPointF q = onFace(at, double(i) / sides, r); i ? path.lineTo(q) : path.moveTo(q); }
+    path.closeSubpath();
+}
+
+// A line with round ends.
+static void bar(QPainterPath &path, const QLineF &l, double wide) {
+    const double len = std::max(1e-6, l.length()), r = wide / 2;
+    const QPointF u(l.dx() / len * r, l.dy() / len * r), v(-u.y(), u.x());
+    static constexpr double ends[][2] = {{0, 1}, {0.5, 0.866}, {0.866, 0.5}, {1, 0}, {0.866, -0.5}, {0.5, -0.866}, {0, -1}};
+    for (int i = 0; i < 7; ++i) { const QPointF q = l.p2() + ends[i][0] * u + ends[i][1] * v; i ? path.lineTo(q) : path.moveTo(q); }
+    for (const auto &e : ends) path.lineTo(l.p1() - e[0] * u - e[1] * v);
+    path.closeSubpath();
+}
+
+// Part of a ring, from `a` turns past the top and on for `span`, larger by `more` all round.
+static void ring(QPainterPath &path, QPointF c, double a, double span, double r0, double r1, double more) {
+    r0 = std::max(0.5, r0 - more);
+    r1 = std::max(r0, r1 + more);
+    const double full = 2 * std::numbers::pi;
+    const bool whole = span > 0.9999;
+    const int sides = std::max(2, int(std::ceil(span * full * std::sqrt(r1) * 2.2)));         // never further from the curve than a thirtieth of a pixel
+    const auto arc = [&](double r, bool back) {
+        const double wider = whole ? 0 : more / (full * r), from = a - wider, by = std::max(0.0, span + 2 * wider);
+        for (int i = 0; i <= sides; ++i) { const QPointF q = onFace(c, from + by * (back ? sides - i : i) / sides, r); i || back ? path.lineTo(q) : path.moveTo(q); }
+    };
+    arc(r1, false);
+    arc(r0, true);
+    path.closeSubpath();
+}
+
+// The steps of a cam. Those of one colour are drawn at once, and the one that is at work over them.
+struct Steps {
+    struct Kind { QPainterPath edge, face; } rest, now;
+    Steps() { for (Kind *k : {&rest, &now}) { k->edge.setFillRule(Qt::WindingFill); k->face.setFillRule(Qt::WindingFill); } }
+    void add(bool front, QPointF c, double a, double span, double r0, double r1) {
+        Kind &k = front ? now : rest;
+        ring(k.edge, c, a, span, r0, r1, 0.4);
+        ring(k.face, c, a, span, r0, r1, -0.4);
+    }
+    void draw(QPainter &p, const QColor &colour) const {
+        for (const auto &[k, own] : {std::pair{&rest, colour}, std::pair{&now, hot(colour)}}) { filled(p, k->edge, lit(own, 0.62)); filled(p, k->face, own); }
+    }
+};
+
+static void wedge(QPainter &p, QPointF c, double a, double span, double r0, double r1, const QColor &colour) {
+    Steps one;
+    one.add(false, c, a, span, r0, r1);
+    one.draw(p, colour);
 }
 
 // A toothed wheel, with one mark on it that shows it going round.
@@ -536,9 +790,16 @@ static void cog(QPainter &p, QPointF c, double r, int teeth, double turned, cons
     p.setPen(QPen(lit(colour, 0.62), 0.9, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
     p.setBrush(colour);
     p.drawPolygon(edge);
-    p.setPen(Qt::NoPen);
-    p.setBrush(lit(colour, 0.45));
-    p.drawEllipse(onFace(c, turned, r - deep - 3.5), 1.5, 1.5);
+    QPainterPath mark;
+    ngon(mark, onFace(c, turned, r - deep - 3.5), 1.5, 10);
+    filled(p, mark, lit(colour, 0.45));
+}
+
+static void spokes(QPainter &p, QPointF c, double r0, double r1, double turned, int count, const QColor &colour, double width) {
+    p.setPen(QPen(colour, width, Qt::SolidLine, Qt::FlatCap));
+    QList<QLineF> all;
+    for (int i = 0; i < count; ++i) all << QLineF(onFace(c, turned + double(i) / count, r0), onFace(c, turned + double(i) / count, r1));
+    p.drawLines(all);
 }
 
 QPointF holeOf(const Placed &pl, QPointF origin, double a) {
@@ -560,22 +821,23 @@ static void drawRoundDrum(QPainter &p, const Placed &pl, QPointF c, const Look &
     disc(p, c, hub, lit(colour, 0.72));
     const int n = int(d.pegs.size());
     const double reach = std::clamp(pl.flow.reach, 0.0, 1.0), wide = std::clamp(2 * std::numbers::pi * mid / std::max(1, n) * 0.5, 1.0, 3.2);
+    QPainterPath holes, edges, pegs;
+    edges.setFillRule(Qt::WindingFill);
+    pegs.setFillRule(Qt::WindingFill);
+    QList<std::pair<QLineF, QColor>> struck;
     for (int i = 0; i < n; ++i) {
         const double a = look.own - double(i) / n;
-        if (!d.pegs[i]) {
-            p.setPen(Qt::NoPen);
-            p.setBrush(QColor(0, 0, 0, 80));
-            p.drawEllipse(onFace(c, a, mid), std::min(1.5, wide * 0.6), std::min(1.5, wide * 0.6));
-            continue;
-        }
+        if (!d.pegs[i]) { ngon(holes, onFace(c, a, mid), std::min(1.5, wide * 0.6), 10); continue; }
         const double half = std::max(1.0, pegOf(pl, d.pegs[i]) * reach) / 2;
         const QLineF peg(onFace(c, a, mid - half), onFace(c, a, mid + half));
-        const float hot = look.flash.value(i);
-        p.setPen(QPen(QColor(0, 0, 0, 150), wide + 1.4, Qt::SolidLine, Qt::RoundCap));
-        p.drawLine(peg);
-        p.setPen(QPen(hot > 0 ? QColor::fromRgbF(1, 1, 0.55f + 0.4f * (1 - hot)) : paint::peg, wide, Qt::SolidLine, Qt::RoundCap));
-        p.drawLine(peg);
+        bar(edges, peg, wide + 1.4);
+        bar(pegs, peg, wide);
+        if (const float hot = look.flash.value(i); hot > 0) struck << std::pair{peg, QColor::fromRgbF(1, 1, 0.55f + 0.4f * (1 - hot))};
     }
+    filled(p, holes, QColor(0, 0, 0, 80));
+    filled(p, edges, QColor(0, 0, 0, 150));
+    filled(p, pegs, paint::peg);
+    for (const auto &[peg, colour] : std::as_const(struck)) { QPainterPath one; bar(one, peg, wide); filled(p, one, colour); }
 }
 
 static void drawRoundCam(QPainter &p, const Placed &pl, QPointF axis, QPointF c, const Look &look) {
@@ -584,10 +846,12 @@ static void drawRoundCam(QPainter &p, const Placed &pl, QPointF axis, QPointF c,
     const QColor colour = colourOf(m), steps = stepsOf(m);
     const double r = pl.r, in = m.cam == CamKind::Lift ? form::liftBody - 6 : r * 0.27, span = 1.0 / n;
     const auto from = [&](int i) { return look.own - double(i + 1) / n; };       // step i is at the top while the cam has turned from i/n to (i+1)/n
+    Steps made;
     switch (m.cam) {
     case CamKind::Lift: {
         // A cam in earnest: its edge is as far out as the step is high, and what stands on it is carried by the edge at the top.
-        for (int i = 0; i < n; ++i) wedge(p, c, from(i), span, in, form::liftBody + form::rise(m, i), i == front ? hot(steps) : steps);
+        for (int i = 0; i < n; ++i) made.add(i == front, c, from(i), span, in, form::liftBody + form::rise(m, i));
+        made.draw(p, steps);
         disc(p, c, in, colour);
         drawPin(p, pl, axis);
         break;
@@ -595,7 +859,8 @@ static void drawRoundCam(QPainter &p, const Placed &pl, QPointF axis, QPointF c,
     case CamKind::Reach:
     case CamKind::Chance:
         disc(p, c, r, lit(colour, 0.8));
-        for (int i = 0; i < n; ++i) if (m.steps[i] > 0) wedge(p, c, from(i), span, in, in + (r - in) * m.steps[i] / highestStep(m), i == front ? hot(steps) : steps);
+        for (int i = 0; i < n; ++i) if (m.steps[i] > 0) made.add(i == front, c, from(i), span, in, in + (r - in) * m.steps[i] / highestStep(m));
+        made.draw(p, steps);
         disc(p, c, in, lit(colour, 0.6));
         break;
     case CamKind::Shine:
@@ -621,7 +886,8 @@ static void drawRoundCam(QPainter &p, const Placed &pl, QPointF axis, QPointF c,
         disc(p, c, r, lit(colour, 0.5));
         for (int i = 0; i < n; ++i)
             for (int k = m.c == 2 ? m.steps[i] : 1; k >= 1 && k <= m.steps[i]; ++k)
-                wedge(p, c, from(i) + span * 0.04, span * 0.92, in + (k - 1) * tall + 0.6, in + k * tall - 0.6, i == front ? hot(steps) : steps);
+                made.add(i == front, c, from(i) + span * 0.04, span * 0.92, in + (k - 1) * tall + 0.6, in + k * tall - 0.6);
+        made.draw(p, steps);
         disc(p, c, in, lit(colour, 0.72));
         break;
     }
@@ -631,8 +897,9 @@ static void drawRoundCam(QPainter &p, const Placed &pl, QPointF axis, QPointF c,
         disc(p, c, r, lit(colour, 0.8));
         for (int i = 0; i < n; ++i) {
             const double off = room * m.steps[i] / 8;
-            if (m.steps[i]) wedge(p, c, from(i), span, std::min(mid, mid + off), std::max(mid, mid + off), i == front ? hot(steps) : steps);
+            if (m.steps[i]) made.add(i == front, c, from(i), span, std::min(mid, mid + off), std::max(mid, mid + off));
         }
+        made.draw(p, steps);
         p.setPen(QPen(paint::control, 1.6));
         p.setBrush(Qt::NoBrush);
         p.drawEllipse(c, mid, mid);
@@ -647,8 +914,9 @@ static void drawRoundCam(QPainter &p, const Placed &pl, QPointF axis, QPointF c,
         disc(p, c, r, lit(colour, 0.8));
         for (int i = 0; i < n; ++i) {
             const double off = room * m.steps[i] / most;
-            if (m.steps[i]) wedge(p, c, from(i), span, std::min(mid, mid + off), std::max(mid, mid + off), i == front ? hot(steps) : steps);
+            if (m.steps[i]) made.add(i == front, c, from(i), span, std::min(mid, mid + off), std::max(mid, mid + off));
         }
+        made.draw(p, steps);
         p.setPen(QPen(paint::peg, 1));
         p.setBrush(Qt::NoBrush);
         p.drawEllipse(c, mid, mid);
@@ -799,15 +1067,13 @@ void drawPart(QPainter &p, const Placed &pl, QPointF origin, const Look &look) {
     case Kind::Yoke: drawYoke(p, pl, axis, look); break;
     case Kind::Cast: drawCast(p, pl, origin); break;
     case Kind::Landing: drawLanding(p, pl, axis); break;
+    case Kind::Totem: drawTotem(p, pl, axis, look); break;
     }
     p.restore();
 }
 
 void drawFoot(QPainter &p, QPointF origin, bool braked, bool loose, const QColor &colour) {
     if (loose) return;
-    // The ground it stands on.
-    p.setPen(QPen(QColor(0, 0, 0, 70), 1));
-    p.drawLine(origin + QPointF(-form::footRadius - 18, 0.5), origin + QPointF(form::footRadius + 18, 0.5));
     flat(p, slab(origin, 0, form::footHeight * 0.55, form::footRadius), colour);
     flat(p, slab(origin, form::footHeight * 0.55, form::footHeight, form::footRadius * 0.8), colour);
     // The mark: a triangle when it turns, an open square when the brake is on.
@@ -822,6 +1088,12 @@ void drawFoot(QPainter &p, QPointF origin, bool braked, bool loose, const QColor
     }
 }
 
+QColor mixed(const QColor &a, const QColor &b, double t) {
+    t = std::clamp(t, 0.0, 1.0);
+    const auto one = [t](int x, int y) { return int(std::lround(x + (y - x) * t)); };
+    return QColor(one(a.red(), b.red()), one(a.green(), b.green()), one(a.blue(), b.blue()), one(a.alpha(), b.alpha()));
+}
+
 QLineF beltRun(const Wheel &a, const Wheel &b) {
     const double side = b.centre.x() >= a.centre.x() ? 1 : -1;
     return {a.centre + QPointF(side * a.r, 0), b.centre - QPointF(side * b.r, 0)};
@@ -830,16 +1102,19 @@ QLineF beltRun(const Wheel &a, const Wheel &b) {
 void drawBelt(QPainter &p, const Wheel &a, const Wheel &b, double turns, bool lit) {
     const QLineF run = beltRun(a, b);
     p.save();
-    p.setPen(QPen(QColor(0, 0, 0, 140), 4.6, Qt::SolidLine, Qt::RoundCap));
+    // Flat ends, which the discs cover: Qt takes ten times as long over a line with round ones.
+    p.setPen(QPen(QColor(0, 0, 0, 140), 4.6, Qt::SolidLine, Qt::FlatCap));
     p.drawLine(run);
-    p.setPen(QPen(lit ? paint::accent : paint::others, 3.4, Qt::SolidLine, Qt::RoundCap));
+    p.setPen(QPen(lit ? paint::accent : paint::others, 3.4, Qt::SolidLine, Qt::FlatCap));
     p.drawLine(run);
-    // Stitches, which show it running.
-    QPen stitch(QColor(255, 240, 215, 200), 1.1, Qt::CustomDashLine, Qt::FlatCap);
-    stitch.setDashPattern({3, 8});
-    stitch.setDashOffset(-std::fmod(turns * 240, 11.0));
-    p.setPen(stitch);
-    p.drawLine(run);
+    // Stitches, which show it running. From far off they are finer than can be seen, and cost more than all the rest of it.
+    if (p.worldTransform().m11() >= 0.4) {
+        QPen stitch(QColor(255, 240, 215, 200), 1.1, Qt::CustomDashLine, Qt::FlatCap);
+        stitch.setDashPattern({3, 8});
+        stitch.setDashOffset(-std::fmod(turns * 240, 11.0));
+        p.setPen(stitch);
+        p.drawLine(run);
+    }
     p.setPen(QPen(QColor(0, 0, 0, 140), 0.8));
     p.setBrush(lit ? paint::accent : paint::others);
     for (const QPointF end : {run.p1(), run.p2()}) p.drawEllipse(end, 3.2, 3.2);

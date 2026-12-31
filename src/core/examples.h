@@ -17,6 +17,7 @@ Part tone(const QString &control, QList<int> steps, int a = 1, int b = 1);
 Part once(Part cam);                                         // goes through its steps once, and stays on the last
 Part random(Part cam, int seed = 1, int again = 0);          // picks its steps. The same picks come again after so many turns
 Part gate(bool unless, int a, int b, QList<PartId> hears = {});
+Part carved(const QString &code, int ticks = 16);              // code, carved. Its clock is how far it has been turned
 Part faced(Part);                                            // drawn round
 Part toned(Part drum, QMap<QString, double> tone);
 Part yoke(Stack left, Stack right);

@@ -1,0 +1,74 @@
+{
+    "bpm": 108,
+    "schema": 5,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "3000200030002000",
+                    "pitch": 0,
+                    "pulley": 1,
+                    "ring": 0.35,
+                    "sound": "kick"
+                },
+                {
+                    "a": 1,
+                    "b": 4,
+                    "kind": "cam",
+                    "shapes": "lift",
+                    "steps": [
+                        0,
+                        0,
+                        5,
+                        3
+                    ]
+                },
+                {
+                    "code": "(when (zmod clock 2)\n  (play pulse :amp 0.1 :dur 0.14\n    :freq (at (list 220 262 330 392 330 262) (/ clock 2))))",
+                    "kind": "totem",
+                    "ticks": 16
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "0010001000100011",
+                    "pitch": 0,
+                    "ring": 0.05,
+                    "sound": "hat"
+                }
+            ],
+            "x": -150,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "code": "(lift (cycle (list 0 0 7 5)))",
+                    "kind": "totem",
+                    "ticks": 1
+                },
+                {
+                    "kind": "drum",
+                    "pegs": "2002002020020020",
+                    "pitch": -12,
+                    "ring": 0.16,
+                    "sound": "acid"
+                },
+                {
+                    "code": "(when (= (since) 2)\n  (play clap :amp 0.22))",
+                    "hears": [
+                        1
+                    ],
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 150,
+            "y": 0
+        }
+    ]
+}

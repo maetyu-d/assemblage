@@ -2,6 +2,8 @@
 #pragma once
 #include "sc/server.h"
 #include "ui/bench.h"
+#include "ui/navigator.h"
+#include "ui/transport.h"
 #include <QLabel>
 #include <QMainWindow>
 #include <QSpinBox>
@@ -19,6 +21,8 @@ public:
     ~Window() override;
     Canvas *canvas;
     Bench *bench;
+    Navigator *navigator;
+    Counter *counter;
     ServerConfig config;            // which scsynth, and which output; empty for the usual ones
     Player *player() { return player_.get(); }
     Server *server() { return server_.get(); }
@@ -33,7 +37,11 @@ public:
 protected:
     void closeEvent(QCloseEvent *) override;
     void keyPressEvent(QKeyEvent *) override;
+    bool eventFilter(QObject *, QEvent *) override;
 private:
+    void arrange();
+    void toggleControls();                          // the bars, the rack, the bench and the map
+    QString idle() const;
     void buildMenus();
     void tryStart();
     void bootServer();
@@ -46,9 +54,10 @@ private:
     Paths paths_;
     std::unique_ptr<Player> player_;
     std::unique_ptr<Server> server_;
-    QToolButton *run_, *panic_, *sound_;
-    QSpinBox *bpm_;
-    QLabel *said_;
+    QToolButton *run_, *panic_, *sound_, *rewriting_;
+    QAction *rewritingAction_;
+    Tempo *bpm_;
+    QLabel *said_ = nullptr;
     QString path_, title_ = QStringLiteral("Untitled"), notice_;
     bool starting_ = false;
     qint64 lastEscape_ = 0;

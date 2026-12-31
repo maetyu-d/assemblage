@@ -1,0 +1,77 @@
+{
+    "bpm": 118,
+    "schema": 5,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "2000200020002000",
+                    "pitch": 0,
+                    "ring": 0.35,
+                    "sound": "kick"
+                },
+                {
+                    "code": "(let ((line (list 1 1 1.5 1 1.2 1 1.8 1)))\n  (when (zmod clock 2)\n    (play acid :amp 0.2 :dur 0.16 :cutoff 700\n      :freq (* 55 (at line (/ clock 2))))))",
+                    "kind": "totem",
+                    "pulley": 1,
+                    "ticks": 16
+                }
+            ],
+            "x": -290,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "kind": "drum",
+                    "pegs": "1010110101101011",
+                    "pitch": 0,
+                    "pulley": 3,
+                    "ring": 0.05,
+                    "sound": "hat"
+                },
+                {
+                    "asleep": true,
+                    "kind": "drum",
+                    "pegs": "0000200000002002",
+                    "pitch": 0,
+                    "pulley": 4,
+                    "ring": 0.25,
+                    "sound": "clap"
+                },
+                {
+                    "code": "(let ((line (list 2 1.5 1.2 1.8 1.5)))\n  (when (zmod clock 2)\n    (play sine :amp 0.13 :dur 0.2\n      :freq (* 220 (at line (/ clock 2))))))",
+                    "kind": "totem",
+                    "pulley": 2,
+                    "ticks": 16
+                }
+            ],
+            "x": 10,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": true,
+            "stack": [
+                {
+                    "code": "(when (= (mod clock 64) 48)\n  (handover (of 1 line) (of 2 line) 16))\n(when (= (mod clock 16) 15)\n  (rotate (of 3) 3))\n(when (= (mod clock 128) 95) (wake 4))\n(when (= (mod clock 128) 127) (park 4))",
+                    "hears": [
+                        1,
+                        2,
+                        3,
+                        4
+                    ],
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 290,
+            "y": 0
+        }
+    ]
+}

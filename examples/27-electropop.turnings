@@ -1,0 +1,294 @@
+{
+    "bpm": 124,
+    "schema": 5,
+    "sculptures": [
+        {
+            "braked": false,
+            "foot": true,
+            "name": "conductor",
+            "stack": [
+                {
+                    "code": "(share ((section (/\n                   (-\n                     (mod clock 1152)\n                     (mod clock 128))\n                   128))\n        (bar (/\n               (- (mod clock 128) (mod clock 16))\n               16))\n        (eighth (/\n                  (- (mod clock 128) (mod clock 2))\n                  2))\n        (quarter (/\n                   (- (mod clock 128) (mod clock 4))\n                   4))\n        (kind (at (list 0 0 1 0 1 2 0 0 1) section))\n        (root (at\n                (list 0 -3 -7 -5 0 -3 -7 -5 -7 -5 4\n                      -3 2 -5 0 0 0 0 0 -7 -7 0 2 -5)\n                (+ (* 8 kind) bar)))\n        (minor (at\n                 (list 0 1 0 0 0 1 0 0 0 0 1 1 1 0 0\n                       0 0 0 0 0 1 0 0 0)\n                 (+ (* 8 kind) bar)))\n        (drums (or (> section 0) (> bar 3)))\n        (fill (> (mod clock 128) 123))))\n(when (and\n        (= (mod clock 128) 48)\n        (not (= section 7)))\n  (handover (of 1 line) (of 2 line) 16))\n(when (= (mod clock 1152) 1023) (wake 1))",
+                    "hears": [
+                        2,
+                        3
+                    ],
+                    "kind": "totem",
+                    "pulley": 1,
+                    "ticks": 16
+                }
+            ],
+            "x": -1125,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "kick",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        7
+                    ]
+                },
+                {
+                    "code": "(let ((floor (at\n               (list 0 0.55 0.68 0.58 0.68 0 0 0\n                     0.72)\n               section))\n      (electro (at\n                 (list 0.55 0 0 0 0 0.45 0 0 0)\n                 section))\n      (stutter (at\n                 (list 0 0 0 0 0 0 0.62 0 0)\n                 section)))\n  (when (and (zmod clock 4) (> floor 0))\n    (play kick\n      :freq 50\n      :amp floor\n      :dur 0.3\n      :punch 0.7))\n  (when (and drums\n          (>\n            (* electro\n              (cycle\n                (list 1 0 0 0 0 0 1 0 0 0 1 0 0 1 0\n                      0)))\n            0))\n    (play kick\n      :freq 54\n      :amp electro\n      :dur 0.24\n      :punch 0.9))\n  (when (>\n          (* stutter\n            (cycle\n              (list 1 0 0 0 1 0 0 0 1 0 0 0 1 0 1 1\n                    1 0 0 0 1 0 0 0 1 1 1 1 1 1 1 1)))\n          0)\n    (play kick\n      :freq 50\n      :amp stutter\n      :dur 0.2\n      :punch 0.8)))\n(when (and\n        (= section 7)\n        (or (> bar 3) (> (cycle (list 1 0 1 1)) 0)))\n  (play kick\n    :freq 56\n    :amp (* 0.8 (cycle (list 1 0.75 0.88 0.75)))\n    :dur 0.16\n    :punch 1\n    :pan (cycle (list -0.12 0.12))))\n(when (= (mod clock 1152) 896)\n  (play kick\n    :freq 38\n    :amp 0.5\n    :dur 1.3\n    :punch 1))\n(when (or fill\n        (and (= section 7) (> (mod clock 64) 59)))\n  (play kick\n    :freq (cycle (list 170 140 110 85))\n    :amp 0.36\n    :dur 0.22\n    :punch 0.25\n    :pan (cycle (list -0.5 -0.2 0.2 0.5))))",
+                    "kind": "totem",
+                    "pulley": 4,
+                    "ticks": 16
+                }
+            ],
+            "x": -900,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "claps",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        6
+                    ]
+                },
+                {
+                    "code": "(let ((hands (at (list 0 0 1 0 1 0 0 0 1.1) section))\n      (zap (at (list 0.8 1 0 1 0 0.5 1 0 0) section)))\n  (when (and\n          (> hands 0)\n          (>\n            (cycle\n              (list 0 0 0 0 1 0 0 0 0 0 0 0 1 0 1 0))\n            0))\n    (play clap\n      :freq 1200\n      :amp (* 0.5 hands)))\n  (when (and\n          (and drums (> zap 0))\n          (zmod (+ clock 4) 8))\n    (play noise\n      :freq 2600\n      :amp (* 0.22 zap)\n      :dur 0.09)\n    (play clap\n      :freq 2400\n      :amp (* 0.2 zap)\n      :dur 0.08)))\n(when (and\n        (= section 7)\n        (or\n          (= (mod clock 16) 8)\n          (and (= bar 7) (zmod (+ clock 1) 2))))\n  (play clap :freq 900 :amp 0.8 :dur 0.22)\n  (play noise :freq 3200 :amp 0.25 :dur 0.2)\n  (play kick\n    :freq 175\n    :amp 0.55\n    :dur 0.16\n    :punch 0.4))\n(when fill\n  (play clap\n    :freq 1700\n    :amp (* 0.08 (- (mod clock 128) 120))\n    :dur 0.1))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": -675,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "hats",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        4
+                    ]
+                },
+                {
+                    "code": "(let ((level (at\n               (list 0.6 1 1.2 1.1 1.3 0 1.1 0 1.4)\n               section))\n      (bells (at (list 0 0 1 0 1 0.5 0 0 1) section)))\n  (when (and drums (> level 0))\n    (play hat\n      :amp (* level\n             (cycle (list 0.16 0.06 0.11 0.06)))\n      :dur 0.04\n      :pan 0.25))\n  (when (and (zmod (+ clock 2) 4) (> level 1.15))\n    (play hat\n      :freq 6500\n      :amp (* 0.22 level)\n      :dur 0.16\n      :pan -0.2))\n  (when (and (zmod clock 2) (> bells 0))\n    (play hat\n      :freq 12000\n      :amp (* 0.1 bells (cycle (list 1 0 0.6 0)))\n      :dur 0.09\n      :pan -0.5)))\n(when (and (= section 7) (zmod clock 4))\n  (play hat\n    :freq 2600\n    :amp (cycle\n           (list 0.44 0 0 0 0.34 0 0 0 0.4 0 0 0\n                 0.34 0 0 0))\n    :dur 0.5\n    :pan -0.3))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": -450,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "bass",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        2
+                    ]
+                },
+                {
+                    "code": "(let ((level (at\n               (list 0 0.9 1 0.9 1 0 0.8 0 1.1)\n               section))\n      (filter (at\n                (list 300 420 650 460 700 380 340 0\n                      800)\n                section))\n      (step (cycle\n              (list 0 0 0 12 0 0 12 0 0 0 0 12 0 12\n                    7 12)))\n      (push (cycle (list 2 0 1 1 0 1 2 1)))\n      (duck (if (heard 1) 0.7 1)))\n  (when (> (* push level) 0)\n    (play acid\n      :freq (* 110 (pow 2 (/ (+ root step) 12)))\n      :amp (* 0.16 push level duck)\n      :dur 0.17\n      :cutoff filter\n      :res 0.35\n      :env (+ 1 push)\n      :wave 0.4))\n  (when (and (= kind 2) (zmod clock 16))\n    (play acid\n      :freq (* 110\n              (pow 2\n                (/\n                  (at\n                    (list 0 -1 -2 -3 -4 -5 2 -5)\n                    bar)\n                  12)))\n      :amp 0.22\n      :dur 1.9\n      :cutoff 480\n      :res 0.2\n      :env 1\n      :wave 0.3)))",
+                    "hears": [
+                        4
+                    ],
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": -225,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "arpeggio",
+            "stack": [
+                {
+                    "code": "(let ((line (list 0 7 12 7 4 7 12 7 0 7 12 19 12 7 4\n                  7)))\n  (let ((level (at\n                 (list 1 0.5 0.7 0.8 0.7 0.4 1 0 0.9)\n                 section))\n        (bright (at\n                  (list 450 1100 2200 1400 2400 900\n                        1500 0 3000)\n                  section))\n        (open (at (list 6 1 1 1 1 1 2 0 1) section))\n        (arp line))\n    (when (> level 0)\n      (play pulse\n        :freq (* 220\n                (pow 2\n                  (/\n                    (+ root\n                      (-\n                        (at arp clock)\n                        (if (= (at arp clock) 4)\n                          minor\n                          0)))\n                    12)))\n        :amp (* 0.24 level)\n        :dur 0.14\n        :cutoff (* bright\n                  (pow open (/ (mod clock 128) 128)))\n        :width 0.18\n        :pan -0.35)\n      (play pulse\n        :freq (* 220\n                (pow 2\n                  (/\n                    (+ root\n                      (-\n                        (at arp (+ clock 13))\n                        (if (=\n                              (at arp (+ clock 13))\n                              4)\n                          minor\n                          0)))\n                    12)))\n        :amp (* 0.1 level)\n        :dur 0.14\n        :cutoff (* 0.6\n                  bright\n                  (pow open (/ (mod clock 128) 128)))\n        :width 0.18\n        :pan 0.55))))",
+                    "kind": "totem",
+                    "pulley": 3,
+                    "ticks": 16
+                }
+            ],
+            "x": 0,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "verse",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -3
+                    ]
+                },
+                {
+                    "code": "(let ((level (at\n               (list 0 0.9 1 1 1 1 0 0 1.1)\n               section))\n      (verse (list 19 0 16 19 0 16 14 12 16 0 0 12 0\n                   9 12 0 17 0 21 17 0 12 14 0 14 0\n                   0 11 14 19 0 0))\n      (chorus (list 21 0 24 21 19 0 23 19 19 0 16 19\n                    21 0 0 16 17 0 21 17 19 0 23 26\n                    24 0 0 19 16 0 12 0))\n      (middle (list 19 0 16 0 19 0 16 0 19 0 22 19\n                    21 0 0 17 20 0 0 17 19 0 16 12\n                    14 0 18 21 19 0 0 0)))\n  (when (and\n          (and (= kind 0) (> level 0))\n          (and\n            (zmod clock 2)\n            (> (at verse eighth) 0)))\n    (play acid\n      :freq (* 220 (pow 2 (/ (at verse eighth) 12)))\n      :amp (* 0.25 level)\n      :dur 0.23\n      :cutoff 1500\n      :res 0.1\n      :env 1\n      :wave 1\n      :pan -0.1)\n    (play pulse\n      :freq (* 440 (pow 2 (/ (at verse eighth) 12)))\n      :amp (* 0.1 level)\n      :dur 0.3\n      :cutoff 3000\n      :width 0.3\n      :pan 0.25))\n  (when (and\n          (= kind 1)\n          (and\n            (zmod clock 4)\n            (> (at chorus quarter) 0)))\n    (play acid\n      :freq (* 220\n              (pow 2 (/ (at chorus quarter) 12)))\n      :amp (* 0.24 level)\n      :dur 0.46\n      :cutoff 1900\n      :res 0.1\n      :env 1\n      :wave 1\n      :pan -0.1)\n    (play pulse\n      :freq (* 440\n              (pow 2 (/ (at chorus quarter) 12)))\n      :amp (* 0.12 level)\n      :dur 0.6\n      :cutoff 3400\n      :width 0.3\n      :pan 0.25))\n  (when (and\n          (= kind 2)\n          (and\n            (zmod clock 4)\n            (> (at middle quarter) 0)))\n    (play sine\n      :freq (* 220\n              (pow 2 (/ (at middle quarter) 12)))\n      :amp 0.25\n      :dur 1.3\n      :pan -0.1)\n    (play sine\n      :freq (* 440\n              (pow 2 (/ (at middle quarter) 12)))\n      :amp 0.08\n      :dur 1\n      :pan 0.4)))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 337.5,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "voices",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -6
+                    ]
+                },
+                {
+                    "code": "(let ((aah (at\n             (list 0 0 1 0.4 1 0.8 0 0 1.1)\n             section))\n      (ooh (at (list 0 0 1 0 1 0 0 0 1) section))\n      (high (at (list 0 0 0 0 0.6 0 0 0 1) section))\n      (harmony (list 17 0 21 17 14 0 19 14 16 0 11\n                     16 16 0 0 12 14 0 17 14 14 0 19\n                     23 19 0 0 16 12 0 7 0))\n      (falsetto (list 24 23 23 21 21 19 19 16)))\n  (when (and (> aah 0) (zmod clock 16))\n    (play pad\n      :freq (* 220 (pow 2 (/ root 12)))\n      :amp (* 0.17 aah)\n      :dur 2.6\n      :cutoff 1600)\n    (play pad\n      :freq (* 220\n              (pow 2 (/ (+ root (- 4 minor)) 12)))\n      :amp (* 0.15 aah)\n      :dur 2.6\n      :pan -0.6\n      :cutoff 1800)\n    (play pad\n      :freq (* 220 (pow 2 (/ (+ root 7) 12)))\n      :amp (* 0.15 aah)\n      :dur 2.6\n      :pan 0.6\n      :cutoff 1800))\n  (when (and\n          (> ooh 0)\n          (and\n            (zmod clock 4)\n            (> (at harmony quarter) 0)))\n    (play sine\n      :freq (* 220\n              (pow 2 (/ (at harmony quarter) 12)))\n      :amp (* 0.2 ooh)\n      :dur 0.9\n      :pan 0.35))\n  (when (and (> high 0) (zmod clock 16))\n    (play sine\n      :freq (* 220 (pow 2 (/ (at falsetto bar) 12)))\n      :amp (* 0.13 high)\n      :dur 1.9\n      :pan -0.4)))",
+                    "kind": "totem",
+                    "ticks": 16
+                },
+                {
+                    "code": "(when (below)\n  (play noise\n    :freq 8000\n    :amp 0.03\n    :dur 0.35\n    :pan 0.3))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 675,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "hook",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -7
+                    ]
+                },
+                {
+                    "code": "(let ((level (at (list 0 0 0 0.5 0 0 1 0 0) section))\n      (hook (list 19 19 19 16 19 0 16 14 16 16 16 14\n                  16 0 21 0 21 21 21 19 21 0 24 0 23\n                  23 23 21 19 0 14 0)))\n  (when (and\n          (> level 0)\n          (and\n            (zmod clock 2)\n            (> (at hook eighth) 0)))\n    (play acid\n      :freq (* 110 (pow 2 (/ (at hook eighth) 12)))\n      :amp (* 0.2 level)\n      :dur 0.26\n      :cutoff 1100\n      :res 0.15\n      :env 1.5\n      :wave 0.2\n      :pan -0.3)\n    (play acid\n      :freq (* 110.8\n              (pow 2 (/ (at hook eighth) 12)))\n      :amp (* 0.16 level)\n      :dur 0.26\n      :cutoff 1100\n      :res 0.15\n      :env 1.5\n      :wave 0.2\n      :pan 0.3)))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 900,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "sparks",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -7
+                    ]
+                },
+                {
+                    "code": "(let ((level (at\n               (list 1 0.5 0 0.6 0 0 1 0 0.5)\n               section)))\n  (when (and\n          (> level 0)\n          (> (cycle (list 1 0 0 1 0 0 1 0 0 0 1)) 0))\n    (play sine\n      :freq (* 440\n              (pow 2\n                (/\n                  (cycle\n                    (list 12 19 14 21 16 24 19))\n                  12)))\n      :amp (* 0.15 level)\n      :dur 0.07\n      :pan (rand -0.7 0.7))))\n(when (and (= kind 1) (= (mod clock 128) 0))\n  (play hat\n    :freq 5000\n    :amp 0.5\n    :dur 1.5\n    :pan 0.3)\n  (play noise\n    :freq 9000\n    :amp 0.2\n    :dur 2\n    :pan -0.3))\n(when (and\n        (and (= section 6) (> bar 5))\n        (zmod clock 2))\n  (play noise\n    :freq (* 600\n            (pow 16 (/ (- (mod clock 128) 96) 32)))\n    :amp (* 0.2 (/ (- (mod clock 128) 96) 32))\n    :dur 0.14\n    :pan (rand -0.6 0.6)))",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 1125,
+            "y": 0
+        },
+        {
+            "belt": 1,
+            "braked": false,
+            "foot": true,
+            "name": "chimes",
+            "stack": [
+                {
+                    "a": 1,
+                    "b": 1,
+                    "kind": "cam",
+                    "shapes": "lean",
+                    "steps": [
+                        -7
+                    ]
+                },
+                {
+                    "asleep": true,
+                    "code": "(let ((line (list 12 7 4 7 12 7 0 7 12 19 12 7 4 7 0\n                  7)))\n  (when (zmod (+ clock 2) 4)\n    (play hat\n      :freq 13000\n      :amp 0.2\n      :dur 0.12\n      :pan 0.6))\n  (when (zmod clock 16)\n    (play sine\n      :freq (* 880 (pow 2 (/ (+ root 7) 12)))\n      :amp 0.06\n      :dur 0.5\n      :pan 0.5))\n  (when (= (mod clock 1152) 1151)\n    (park self)))",
+                    "kind": "totem",
+                    "pulley": 2,
+                    "ticks": 16
+                }
+            ],
+            "x": 1350,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": false,
+            "stack": [
+                {
+                    "code": "(list 0 12 0 12 7 12 7 12 4 12 4 12 7 12 7 12)",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 1500.5,
+            "y": 0
+        },
+        {
+            "braked": false,
+            "foot": false,
+            "stack": [
+                {
+                    "code": "(list 0 0 12 12 0 0 12 0 7 7 12 12 7 7 12 7)",
+                    "kind": "totem",
+                    "ticks": 16
+                }
+            ],
+            "x": 1622.5,
+            "y": 0
+        }
+    ]
+}

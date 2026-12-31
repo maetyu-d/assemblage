@@ -1,4 +1,5 @@
 #include "core/model.h"
+#include "core/totem.h"
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -10,7 +11,7 @@
 
 namespace turnings {
 
-static const char *const kKinds[] = {"drum", "cam", "gear", "yoke", "cast", "landing", "gate"};
+static const char *const kKinds[] = {"drum", "cam", "gear", "yoke", "cast", "landing", "gate", "totem"};
 static const char *const kCams[] = {"lift", "reach", "shine", "climb", "glide", "lean", "tone", "chance"};
 static const char *const kWays[] = {"round", "once", "random"};
 static const char *const kGears[] = {"ratio", "back", "turn", "slip", "swing", "ratchet", "index", "clutch", "striker", "dice", "once"};
@@ -222,7 +223,7 @@ QList<PartId> Document::earsOn(PartId drum) const {
 bool Document::hear(PartId gate, PartId drum) {
     Part *g = part(gate);
     const Part *d = part(drum);
-    if (!g || !d || g->kind != Kind::Gate || d->kind != Kind::Drum) return false;
+    if (!g || !d || !canRing(*g, *d)) return false;
     if (g->hears.removeAll(drum)) return true;
     if (g->hears.size() >= limits::ears) return false;
     g->hears << drum;
@@ -232,7 +233,8 @@ bool Document::hear(PartId gate, PartId drum) {
 bool Document::turnFace(PartId id) {
     std::vector<Part *> all;
     const auto want = [&](Part &p) { if (canRound(p)) all.push_back(&p); };
-    if (Sculpture *s = sculpture(id)) eachPart(s->stack, want);
+    if (!id) eachPart(*this, want);
+    else if (Sculpture *s = sculpture(id)) eachPart(s->stack, want);
     else if (Part *p = part(id)) { want(*p); eachPart(p->left, want); eachPart(p->right, want); }
     if (all.empty()) return false;
     const bool on = std::any_of(all.begin(), all.end(), [](Part *p) { return !p->round; });
@@ -353,9 +355,7 @@ void Document::sweep() {
     // A belt stays on its part wherever that goes, but comes off when the part is gone, or has moved to where it would drive itself.
     for (Sculpture &s : sculptures)
         if (s.belt && (!s.foot || !sculptureOf(s.belt) || ringed(s.id))) s.belt = 0;
-    QSet<PartId> drums;
-    eachPart(*this, [&](Part &p) { if (p.kind == Kind::Drum) drums.insert(p.id); });
-    eachPart(*this, [&](Part &p) { p.hears.removeIf([&](PartId id) { return !drums.contains(id); }); });
+    eachPart(*this, [&](Part &p) { p.hears.removeIf([&](PartId id) { const Part *to = part(id); return !to || !canRing(p, *to); }); });
 }
 
 Part makeDrum(const QString &sound, int holes) {
@@ -419,6 +419,23 @@ Part makeGate() {
     return p;
 }
 
+Part makeTotem(const QString &code, int ticks) {
+    Part p;
+    p.kind = Kind::Totem;
+    p.code = code;
+    p.a = ticks;                                                // sixteen to the turn is four to the beat, as Totems comes
+    return p;
+}
+
+bool write(Part &p, const QString &code) {
+    if (code.size() > limits::code) return false;
+    const totem::CarvedPtr c = totem::carve(code);
+    if (!c->readable()) return false;
+    if (c->ok()) { p.code = code; p.draft.clear(); }
+    else p.draft = code;
+    return true;
+}
+
 Part makeCast(int mould, Stack inside) {
     Part p;
     p.kind = Kind::Cast;
@@ -466,7 +483,7 @@ void tidy(Part &p) {
     } else { p.pegs.clear(); p.tone.clear(); }
     p.octave = p.kind == Kind::Cam && p.cam == CamKind::Lift ? std::clamp(p.octave, 1, limits::octave) : 12;
     if (p.kind != Kind::Cam) p.way = Way::Round;
-    p.seed = throws(p) ? std::clamp(p.seed, 1, limits::seed) : 1;
+    p.seed = throws(p) || p.kind == Kind::Totem ? std::clamp(p.seed, 1, limits::seed) : 1;
     p.again = throws(p) ? std::clamp(p.again, 0, 64) : 0;
     if (p.kind == Kind::Cam) {
         if (p.steps.isEmpty()) p.steps = {0};
@@ -497,7 +514,18 @@ void tidy(Part &p) {
         p.b = std::clamp(p.b, 1, 64);
         p.c = 1;
         if (p.hears.size() > limits::ears) p.hears.resize(limits::ears);
+    } else if (p.kind == Kind::Totem) {
+        p.a = std::clamp(p.a, 1, 64);
+        p.b = p.c = 1;
+        p.unless = false;
+        if (p.hears.size() > limits::ears) p.hears.resize(limits::ears);
+        if (p.code.size() > limits::code) p.code.truncate(limits::code);
     } else { p.hears.clear(); p.unless = false; }
+    if (p.kind != Kind::Totem) { p.code.clear(); p.draft.clear(); }
+    if (p.draft == p.code || p.draft.size() > limits::code) p.draft.clear();
+    if (!sounds(p)) p.asleep = false;
+    p.before = p.tall = p.far = p.wide = 0;
+    p.naps = false;
     if (p.kind != Kind::Yoke) p.right.clear();
     if (p.kind != Kind::Yoke && p.kind != Kind::Cast) p.left.clear();
     if (p.kind != Kind::Cast) p.mould = 0;
@@ -577,8 +605,19 @@ static QJsonObject encode(const Part &p, const Pulleys &pulleys) {
         o[u"b"] = p.b;
         break;
     }
+    case Kind::Totem: {
+        QJsonArray hears;
+        for (PartId id : p.hears) if (pulleys.contains(id)) hears << pulleys.value(id);
+        o[u"code"] = p.code;
+        if (!p.draft.isEmpty()) o[u"draft"] = p.draft;
+        o[u"ticks"] = p.a;
+        if (!hears.isEmpty()) o[u"hears"] = hears;
+        if (p.seed != 1) o[u"seed"] = p.seed;
+        break;
+    }
     case Kind::Landing: break;
     }
+    if (p.asleep) o[u"asleep"] = true;
     if (throws(p)) {
         o[u"seed"] = p.seed;
         if (p.again) o[u"again"] = p.again;
@@ -604,20 +643,22 @@ QByteArray toJson(const Document &d) {
         if (s.belt) o[u"belt"] = pulleys.value(s.belt);
         o[u"x"] = s.x;
         o[u"y"] = s.y;
+        if (!s.name.isEmpty()) o[u"name"] = s.name;
         o[u"foot"] = s.foot;
         o[u"braked"] = s.braked;
         o[u"stack"] = encode(s.stack, pulleys);
         all << o;
     }
     QJsonObject root;
-    bool later = false, latest = false;
+    bool later = false, latest = false, carved = false;
+    eachPart(const_cast<Document &>(d), [&](Part &p) { carved |= p.kind == Kind::Totem || p.asleep; });
     eachPart(const_cast<Document &>(d), [&](Part &p) { later |= !p.tone.isEmpty() || p.kind == Kind::Landing || isStriker(p) || (p.kind == Kind::Cam && (p.cam == CamKind::Climb || p.cam == CamKind::Glide || p.cam == CamKind::Lean || isTone(p))); });
     eachPart(const_cast<Document &>(d), [&](Part &p) {
         latest |= throws(p) || p.kind == Kind::Gate || p.way != Way::Round || p.octave != 12 || (p.kind == Kind::Gear && p.gear == GearKind::Once) || p.tone.contains(QStringLiteral("tune"))
             || (isTone(p) && (p.control == u"dur" || p.control == u"tune")) || std::any_of(p.pegs.cbegin(), p.pegs.cend(), [](quint8 g) { return g % 4; });
     });
-    // 4 has chance, gates, whatever happens once, and values between the usual ones. 2 has belts; 3 has storeys, strikers, glide, lean and tone cams, or drums with controls of their own. A version without them would play them wrongly.
-    root[u"schema"] = latest ? 4 : later ? 3 : pulleys.isEmpty() ? 1 : 2;
+    // 5 has totems, or drums that are asleep. 4 has chance, gates, whatever happens once, and values between the usual ones. 2 has belts; 3 has storeys, strikers, glide, lean and tone cams, or drums with controls of their own. A version without them would play them wrongly.
+    root[u"schema"] = carved ? 5 : latest ? 4 : later ? 3 : pulleys.isEmpty() ? 1 : 2;
     root[u"bpm"] = d.bpm;
     root[u"sculptures"] = all;
     return QJsonDocument(root).toJson(QJsonDocument::Indented);
@@ -717,10 +758,22 @@ static Part decode(const QJsonObject &o, Document &d, int depth, Load &load) {
         load.ears << qMakePair(p.id, hears);
         break;
     }
+    case Kind::Totem: {
+        if (!o[u"code"].isString() || o[u"code"].toString().size() > limits::code) throw Bad{QStringLiteral("A totem has no code, or too much")};
+        p.code = o[u"code"].toString();
+        if (const QString draft = o[u"draft"].toString(); totem::carve(draft)->holes > 0) p.draft = draft;
+        p.a = o[u"ticks"].toInt(16);
+        QList<int> hears;
+        for (const auto &v : o[u"hears"].toArray()) hears << v.toInt();
+        if (hears.size() > limits::ears) throw Bad{QStringLiteral("A totem hears more than %1 things").arg(limits::ears)};
+        load.ears << qMakePair(p.id, hears);
+        break;
+    }
     case Kind::Landing: break;
     }
     p.seed = o[u"seed"].toInt(1);
     p.again = o[u"again"].toInt();
+    p.asleep = o[u"asleep"].toBool();
     tidy(p);
     return p;
 }
@@ -738,7 +791,7 @@ std::optional<Document> fromJson(const QByteArray &bytes, QString *error) {
         QJsonParseError pe;
         const QJsonObject root = QJsonDocument::fromJson(bytes, &pe).object();
         if (pe.error != QJsonParseError::NoError) why = QStringLiteral("Not valid JSON: ") + pe.errorString();
-        else if (root[u"schema"].toInt() < 1 || root[u"schema"].toInt() > 4) why = QStringLiteral("This file was made by a newer version");
+        else if (root[u"schema"].toInt() < 1 || root[u"schema"].toInt() > 5) why = QStringLiteral("This file was made by a newer version");
         else {
             try {
                 Document d;
@@ -756,6 +809,7 @@ std::optional<Document> fromJson(const QByteArray &bytes, QString *error) {
                     s.x = o[u"x"].toDouble();
                     s.y = o[u"y"].toDouble();
                     if (!std::isfinite(s.x) || !std::isfinite(s.y) || std::fabs(s.x) > 1e6 || std::fabs(s.y) > 1e6) throw Bad{QStringLiteral("A sculpture stands nowhere")};
+                    s.name = o[u"name"].toString().simplified().left(limits::name);
                     s.foot = o[u"foot"].toBool(true);
                     s.braked = o[u"braked"].toBool(false);
                     s.stack = decode(o[u"stack"].toArray(), d, 0, load);
@@ -764,8 +818,9 @@ std::optional<Document> fromJson(const QByteArray &bytes, QString *error) {
                 for (const auto &[gate, hears] : load.ears)
                     for (int n : hears) {
                         const Part *drum = load.pulleys.contains(n) ? d.part(load.pulleys.value(n)) : nullptr;
-                        if (!drum || drum->kind != Kind::Drum) throw Bad{QStringLiteral("A gate hears drum %1, which is not there").arg(n)};
-                        if (Part *g = d.part(gate); !g->hears.contains(drum->id)) g->hears << drum->id;
+                        Part *g = d.part(gate);
+                        if (!drum || !canRing(*g, *drum)) throw Bad{QStringLiteral("Something hears drum %1, which is not there").arg(n)};
+                        if (!g->hears.contains(drum->id)) g->hears << drum->id;
                     }
                 eachPart(d, [&](Part &p) {
                     if (p.kind != Kind::Cast) return;

@@ -30,12 +30,12 @@ target_link_libraries(turnings_sc PUBLIC Qt6::Core Qt6::Network)
 
 # The sculpture as data, how it runs, and how its shape is read as sound.
 add_library(turnings_core STATIC
-  src/core/model.cpp src/core/mechanism.cpp src/core/sound.cpp src/core/examples.cpp src/run/player.cpp)
+  src/core/model.cpp src/core/totem.cpp src/core/blocks.cpp src/core/mechanism.cpp src/core/rewrite.cpp src/core/sound.cpp src/core/examples.cpp src/core/ported.cpp src/run/player.cpp)
 target_link_libraries(turnings_core PUBLIC turnings_sc)
 
 option(TURNINGS_GUI "Build the desktop application" ON)
 if(TURNINGS_GUI)
-add_library(turnings_ui STATIC src/ui/solid.cpp src/ui/canvas.cpp src/ui/bench.cpp src/ui/window.cpp)
+add_library(turnings_ui STATIC src/ui/solid.cpp src/ui/scene.cpp src/ui/canvas.cpp src/ui/view.cpp src/ui/blocks.cpp src/ui/actions.cpp src/ui/keys.cpp src/ui/navigator.cpp src/ui/transport.cpp src/ui/chooser.cpp src/ui/bench.cpp src/ui/window.cpp)
 target_link_libraries(turnings_ui PUBLIC turnings_core Qt6::Widgets)
 
 add_executable(Turnings MACOSX_BUNDLE WIN32 src/ui/main.cpp)

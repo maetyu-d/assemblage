@@ -23,5 +23,10 @@ QString toneText(const Part &drum);         // those that have been changed, in 
 
 // Empty instrument when the registry has no such sound.
 PlayEvent voice(const Part &drum, quint8 peg, const Flow &, double x, const Registry &);
+// One note of a totem, as its code has it, bent by whatever holds the totem up. Controls that the instrument has not are left out.
+PlayEvent voice(const totem::Sounding &, const Flow &, double x, const Registry &);
+// What is wrong with a totem as far as the instruments go: a sound that is not there, or a control that it has not. Empty when nothing is.
+QString soundProblem(const totem::Carved &, const Registry &);
+const Material &materialOf(const Part &);      // of a drum, or of a totem by the first sound it plays. Marble when it plays none
 
 }
